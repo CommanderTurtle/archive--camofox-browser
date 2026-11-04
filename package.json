@@ -153,25 +153,16 @@
     "typescript": "^7.0.2"
   },
   "overrides": {
-    "@jest/reporters": {
-      "glob": "13.0.6"
-    },
     "babel-plugin-istanbul": {
       "test-exclude": "8.0.0"
-    },
-    "jest-config": {
-      "glob": "13.0.6"
-    },
-    "jest-runtime": {
-      "glob": "13.0.6"
-    },
-    "swagger-jsdoc": {
-      "glob": "13.0.6"
     },
     "qs": "6.16.1",
     "fast-uri": "3.1.9",
     "hono": "4.13.13",
-    "adm-zip": "0.6.1"
+    "adm-zip": "0.6.1",
+    "deepmerge": "4.1.2",
+    "glob": "14.0.3",
+    "minimatch": "11.0.4"
   },
   "bin": {
     "camofox-browser": "./bin/camofox-browser.js",
