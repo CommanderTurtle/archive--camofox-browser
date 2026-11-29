@@ -5803,6 +5803,104 @@ app.post('/tabs/:tabId/select', async (req, res) => {
   }
 });
 
+// Hover element
+/**
+ * @openapi
+ * /tabs/{tabId}/hover:
+ *   post:
+ *     tags: [Interaction]
+ *     summary: Hover an element to trigger tooltips, dropdowns or hover states
+ *     parameters:
+ *       - name: tabId
+ *         in: path
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId]
+ *             properties:
+ *               userId:
+ *                 type: string
+ *               ref:
+ *                 type: string
+ *                 description: Snapshot element ref (e.g. `e12`). Stale refs are rebuilt once, then refused with 409.
+ *               selector:
+ *                 type: string
+ *                 description: CSS selector, used when no ref is available (comboboxes, autocomplete widgets).
+ *     responses:
+ *       200:
+ *         description: Hover result.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *       400:
+ *         description: Bad request.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: Tab not found.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       422:
+ *         description: Ref is stale or the element is not actionable; take a fresh snapshot and retry.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+app.post('/tabs/:tabId/hover', async (req, res) => {
+  const tabId = req.params.tabId;
+  try {
+    const { userId, ref, selector } = req.body;
+    if (!userId) return res.status(400).json({ error: 'userId required' });
+    const session = sessions.get(normalizeUserId(userId));
+    const found = session && findTab(session, tabId);
+    if (!found) return tabNotFoundResponse(res, tabId || req.body?.tabId);
+    session.lastAccess = Date.now();
+
+    const { tabState } = found;
+    tabState.toolCalls++; tabState.consecutiveTimeouts = 0; tabState.consecutiveFailures = 0;
+    if (!ref && !selector) return res.status(400).json({ error: 'ref or selector required' });
+    const selectorErr = selectorValidationError(selector);
+    if (selectorErr) throw invalidSelectorError(selectorErr);
+
+    const result = await withUserLimit(userId, () => withTabLock(tabId, async () => {
+      // Hover is how an agent opens a tooltip or menu; the element must actually
+      // be hovered, not merely scrolled into view, so use Playwright's action.
+      let locator;
+      if (ref) {
+        locator = refToLocator(tabState.page, ref, tabState.refs);
+        if (!locator) {
+          tabState.refs = await buildRefs(tabState.page);
+          locator = refToLocator(tabState.page, ref, tabState.refs);
+        }
+        if (!locator) {
+          const maxRef = tabState.refs.size > 0 ? `e${tabState.refs.size}` : 'none';
+          throw new StaleRefsError(ref, maxRef, tabState.refs.size);
+        }
+      } else {
+        locator = tabState.page.locator(selector);
+      }
+      await locator.hover({ timeout: 5000 });
+      return { ok: true, tabId, url: tabState.page.url() };
+    }));
+    res.json(result);
+  } catch (err) {
+    log('error', 'hover failed', { reqId: req.reqId, tabId, error: err.message });
+    handleRouteError(err, req, res);
+  }
+});
+
 // Press key
 /**
  * @openapi

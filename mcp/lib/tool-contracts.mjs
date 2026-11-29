@@ -1,7 +1,7 @@
 /**
  * Canonical tool contracts for the camofox-browser REST API.
  *
- * Single source of truth shared by two hosts that expose the same 31 tools:
+ * Single source of truth shared by two hosts that expose the same tool set:
  *   - mcp/server.mjs   (stdio MCP server for Claude Code, Codex, agy, Cursor, opencode)
  *   - plugin.ts        (OpenClaw plugin)
  *
@@ -735,6 +735,42 @@ export const TOOL_DEFS = [
       'List the named proxy profiles available as a create_tab `proxyProfile`, and whether a server-wide proxy is configured. Credentials are never returned.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
+  {
+    name: 'hover',
+    description:
+      'Hover over an element to open a tooltip, dropdown or hover state. Use `ref` from a snapshot, or `selector` when the snapshot does not address the element (custom widgets).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string', description: 'Tab id from create_tab.' },
+        ref: { type: 'string', description: 'Snapshot element ref (e.g. `e12`).' },
+        selector: { type: 'string', description: 'CSS selector when no ref addresses the element.' },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
+    name: 'server_status',
+    description:
+      'Report the REST server itself: whether its browser is running, active tabs and sessions, memory, and whether it is recovering. Call before blaming a tab when a session behaves oddly.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'get_stats',
+    description:
+      'Report one tab\'s activity: current URL, session key, visited URLs, tool calls, downloads and idle time. Use to tell a live tab from a stale one before re-navigating.',
+    inputSchema: {
+      type: 'object',
+      properties: { tabId: { type: 'string', description: 'Tab id to report on.' } },
+      required: ['tabId'],
+    },
+  },
+  {
+    name: 'close_session',
+    description:
+      'Close the whole session: every tab in the profile, its downloads and its route locks. The browser profile and its stored cookies stay on the server, so a later create_tab is still logged in. Use instead of closing tabs one by one.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
 ];
 
 // Optional per-call profile, so one host can reach tabs opened under another userId.
@@ -900,6 +936,26 @@ export function buildRequest(name, args, ctx) {
         auth: 'accessKey',
         responseKind: 'json',
       };
+    case 'hover':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/hover`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, ...optionalTabFields(args, ['ref', 'selector']) },
+      };
+    case 'server_status':
+      // /health is the route the auth model leaves open, so no bearer is sent.
+      return { method: 'GET', path: '/health', auth: 'none', responseKind: 'json' };
+    case 'get_stats':
+      return {
+        method: 'GET',
+        path: `/tabs/${args.tabId}/stats?${new URLSearchParams({ userId })}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    case 'close_session':
+      return { method: 'DELETE', path: `/sessions/${userId}`, auth: 'accessKey', responseKind: 'json' };
     case 'snapshot': {
       const params = new URLSearchParams({ userId, includeScreenshot: 'true' });
       if (args.offset != null && args.offset !== '') params.set('offset', String(args.offset));

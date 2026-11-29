@@ -98,19 +98,21 @@ The Docker image includes yt-dlp. For local dev, install it for the `/youtube/tr
 openclaw plugins install @askjo/camofox-browser
 ```
 
-**Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **43 tools**:
+**Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **47 tools**:
 
-**Tabs & navigation:** `create_tab` | `list_tabs` | `close_tab` | `activate` | `navigate` | `go_back` | `go_forward` | `refresh` | `wait_for`
+**Tabs & navigation:** `create_tab` | `list_tabs` | `close_tab` | `close_session` | `activate` | `navigate` | `go_back` | `go_forward` | `refresh` | `wait_for`
 
 **Reading the page:** `snapshot` | `ax` | `actionables` | `table_rows` | `get_links` | `images` | `extract_structured` | `screenshot`
 
-**Interacting:** `click` | `type_text` | `press_key` | `select` | `scroll` | `mouse_wheel` | `drag` | `upload` | `viewport`
+**Interacting:** `click` | `type_text` | `press_key` | `select` | `hover` | `scroll` | `mouse_wheel` | `drag` | `upload` | `viewport`
 
 **Scripting & state:** `evaluate_js` | `init_script` | `import_cookies` | `export_storage_state` | `import_local_storage`
 
 **Network capture & console:** `network_capabilities` | `network_capture_start` | `network_capture_stop` | `network_list_requests` | `network_get_response` | `network_export_har` | `network_intercept` | `get_console` | `get_page_errors` | `clear_console`
 
 **Identity & routing:** `list_presets` | `list_proxy_profiles`
+
+**Server & diagnostics:** `server_status` | `get_stats`
 
 ### Standalone
 

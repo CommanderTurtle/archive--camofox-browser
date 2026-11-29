@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Self-contained smoke test for mcp/server.mjs — no Jest, no REST server.
-// Verifies: handshake completes, all 43 tools are listed with valid schemas,
+// Verifies: handshake completes, all 47 tools are listed with valid schemas,
 // and an unknown tool call returns isError. Tool *execution* (which needs the
 // camofox REST server) is out of scope here.
 //
@@ -58,6 +58,10 @@ const EXPECTED_TOOLS = [
   "clear_console",
   "list_presets",
   "list_proxy_profiles",
+  "hover",
+  "server_status",
+  "get_stats",
+  "close_session",
 ];
 
 const proc = spawn(process.execPath, [SERVER], {

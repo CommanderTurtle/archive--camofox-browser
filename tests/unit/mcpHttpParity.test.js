@@ -32,19 +32,16 @@ const plugin = JSON.parse(readFileSync(join(__dirname, '../../openclaw.plugin.js
 // Operational / non-tool endpoints — no MCP parity expected.
 const INFRA_HTTP_ONLY = new Set([
   'GET /',
-  'GET /health',
   'GET /metrics',
   'POST /start',
   'POST /stop',
   'POST /pressure/cleanup',
-  'DELETE /sessions/{userId}',
   'GET /sessions/{userId}/traces',
   'GET /sessions/{userId}/traces/{filename}',
   'DELETE /sessions/{userId}/traces/{filename}',
   'GET /tabs/{tabId}/downloads',
   'GET /tabs/{tabId}/downloads/{downloadId}/content',
   'POST /tabs/{tabId}/fetch-current-resource',
-  'GET /tabs/{tabId}/stats',
   'DELETE /tabs/group/{listItemId}',
   // Deprecated legacy aliases kept only for backward compatibility.
   'POST /act',

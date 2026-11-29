@@ -242,6 +242,22 @@
       {
         "name": "list_proxy_profiles",
         "description": "List named proxy profiles (credentials redacted)"
+      },
+      {
+        "name": "hover",
+        "description": "Hover an element to open tooltips, dropdowns or hover states"
+      },
+      {
+        "name": "server_status",
+        "description": "Server health: browser running, active tabs/sessions, memory"
+      },
+      {
+        "name": "get_stats",
+        "description": "One tab's activity: URL, visited URLs, tool calls, downloads"
+      },
+      {
+        "name": "close_session",
+        "description": "Close every tab of the profile; cookies and profile stay server-side"
       }
     ]
   },

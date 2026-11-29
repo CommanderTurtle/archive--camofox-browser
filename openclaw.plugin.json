@@ -158,7 +158,11 @@
       "get_page_errors",
       "clear_console",
       "list_presets",
-      "list_proxy_profiles"
+      "list_proxy_profiles",
+      "hover",
+      "server_status",
+      "get_stats",
+      "close_session"
     ]
   }
 }

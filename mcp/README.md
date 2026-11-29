@@ -170,7 +170,7 @@ claude mcp add camofox-browser -- node /Users/you/src/camofox-browser/mcp/server
 | Cursor | Settings → MCP — server shows green |
 | opencode | `opencode mcp list` |
 
-You should see 12 tools: `create_tab`, `snapshot`, `click`, `type_text`, `upload`, `navigate`, `scroll`, `screenshot`, `evaluate_js`, `list_tabs`, `close_tab`, `import_cookies`.
+You should see the tool list: `create_tab`, `snapshot`, `click`, `type_text`, `upload`, `navigate`, `scroll`, `screenshot`, `evaluate_js`, `list_tabs`, `close_tab`, `close_session`, `hover`, `server_status`, `get_stats`, `import_cookies`, plus the network, console, preset and proxy-profile tools listed below.
 
 ## Tools
 
@@ -187,6 +187,10 @@ You should see 12 tools: `create_tab`, `snapshot`, `click`, `type_text`, `upload
 | `evaluate_js` | Run JS in page context — extract data, call page APIs, scroll via `window.scrollTo` |
 | `list_tabs` | List open tabs in this session |
 | `close_tab` | Close a tab |
+| `close_session` | Close every tab of this profile at once (cookies and profile stay on the server) |
+| `hover` | Hover a ref/selector to open tooltips, dropdowns or hover states |
+| `server_status` | Server health: browser running, active tabs/sessions, memory, recovering |
+| `get_stats` | One tab's activity: URL, visited URLs, tool calls, downloads, idle time |
 | `import_cookies` | Import a Netscape cookie file (needs `CAMOFOX_API_KEY`) |
 
 ## Workflow

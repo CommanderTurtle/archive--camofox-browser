@@ -88,8 +88,30 @@ afterEach(() => {
 
 // --- Schema sanity ----------------------------------------------------------
 describe('TOOL_DEFS', () => {
-  test('exposes exactly 43 tools', () => {
-    expect(TOOL_DEFS).toHaveLength(43);
+  test('exposes exactly 47 tools', () => {
+    expect(TOOL_DEFS).toHaveLength(47);
+  });
+
+  test('hover, status, stats and session teardown reach their routes', () => {
+    const hover = buildRequest('hover', { tabId: 'T1', ref: 'e7' }, CTX);
+    expect(`${hover.method} ${hover.path}`).toBe('POST /tabs/T1/hover');
+    expect(hover.body).toEqual({ userId: 'u1', ref: 'e7' });
+    expect(buildRequest('hover', { tabId: 'T1', selector: '#menu' }, CTX).body).toEqual({
+      userId: 'u1',
+      selector: '#menu',
+    });
+
+    // /health is the one route the auth model leaves open.
+    const status = buildRequest('server_status', {}, CTX);
+    expect(`${status.method} ${status.path}`).toBe('GET /health');
+    expect(status.auth).toBe('none');
+
+    const stats = buildRequest('get_stats', { tabId: 'T1' }, CTX);
+    expect(stats.path.split('?')[0]).toBe('/tabs/T1/stats');
+    expect(new URL(stats.path, BASE).searchParams.get('userId')).toBe('u1');
+
+    const session = buildRequest('close_session', {}, CTX);
+    expect(`${session.method} ${session.path}`).toBe('DELETE /sessions/u1');
   });
 
   test('click accepts coordinates and semantic preconditions', () => {
