@@ -93,7 +93,7 @@ describe('TOOL_DEFS', () => {
   });
 
   test('click accepts coordinates and semantic preconditions', () => {
-    const schema = TOOL_DEFS.find((t) => t.name === 'camofox_click').inputSchema;
+    const schema = TOOL_DEFS.find((t) => t.name === 'click').inputSchema;
     expect(schema.required).toEqual(['tabId']);
     expect(schema.properties.coordinates.required).toEqual(['x', 'y']);
     expect(schema.properties.expected_role.type).toBe('string');
@@ -101,12 +101,12 @@ describe('TOOL_DEFS', () => {
   });
 
   test('snapshot exposes an optional annotateScreenshot boolean', () => {
-    const schema = TOOL_DEFS.find((t) => t.name === 'camofox_snapshot').inputSchema;
+    const schema = TOOL_DEFS.find((t) => t.name === 'snapshot').inputSchema;
     expect(schema.properties.annotateScreenshot.type).toBe('boolean');
   });
 
   test('upload requires tabId + path and accepts a string or an array of paths', () => {
-    const schema = TOOL_DEFS.find((t) => t.name === 'camofox_upload').inputSchema;
+    const schema = TOOL_DEFS.find((t) => t.name === 'upload').inputSchema;
     expect(schema.required).toEqual(['tabId', 'path']);
     expect(schema.properties.path.anyOf).toEqual([
       { type: 'string' },
@@ -116,7 +116,7 @@ describe('TOOL_DEFS', () => {
   });
 
   test('screenshot exposes an optional fullPage boolean', () => {
-    const schema = TOOL_DEFS.find((t) => t.name === 'camofox_screenshot').inputSchema;
+    const schema = TOOL_DEFS.find((t) => t.name === 'screenshot').inputSchema;
     expect(schema.properties.fullPage.type).toBe('boolean');
     expect(schema.required).toEqual(['tabId']);
   });
@@ -134,7 +134,7 @@ describe('TOOL_DEFS', () => {
 // --- buildRequest: per-tool REST contract (source of truth assertions) -------
 describe('network capture, console and identity contracts', () => {
   test('create_tab forwards capture and profile options, userId stays from ctx', () => {
-    const r = buildRequest('camofox_create_tab', {
+    const r = buildRequest('create_tab', {
       url: 'https://x.com',
       networkCapture: { scope: 'session' },
       preset: 'japan',
@@ -157,22 +157,22 @@ describe('network capture, console and identity contracts', () => {
       viewport: { width: 1440, height: 900 },
     });
     // Options that were not asked for must not appear in the body at all.
-    const minimal = buildRequest('camofox_create_tab', { url: 'https://x.com' }, CTX);
+    const minimal = buildRequest('create_tab', { url: 'https://x.com' }, CTX);
     expect(Object.keys(minimal.body).sort()).toEqual(['sessionKey', 'url', 'userId']);
   });
 
   test('network routes carry userId plus the private capture key', () => {
-    const start = buildRequest('camofox_network_capture_start', { networkKey: 'KEY43' }, CTX);
+    const start = buildRequest('network_capture_start', { networkKey: 'KEY43' }, CTX);
     expect(`${start.method} ${start.path.split('?')[0]}`).toBe('POST /network/capture/start');
     const params = new URL(start.path, BASE).searchParams;
     expect(params.get('userId')).toBe('u1');
     expect(params.get('networkKey')).toBe('KEY43');
 
     for (const [name, method, route] of [
-      ['camofox_network_capabilities', 'GET', '/network/capabilities'],
-      ['camofox_network_capture_stop', 'POST', '/network/capture/stop'],
-      ['camofox_network_requests', 'GET', '/network/requests'],
-      ['camofox_network_har', 'GET', '/network/har'],
+      ['network_capabilities', 'GET', '/network/capabilities'],
+      ['network_capture_stop', 'POST', '/network/capture/stop'],
+      ['network_list_requests', 'GET', '/network/requests'],
+      ['network_export_har', 'GET', '/network/har'],
     ]) {
       const spec = buildRequest(name, { networkKey: 'KEY43' }, CTX);
       expect(`${spec.method} ${spec.path.split('?')[0]}`).toBe(`${method} ${route}`);
@@ -180,77 +180,77 @@ describe('network capture, console and identity contracts', () => {
   });
 
   test('request detail puts the id in the path and includeBody in the query', () => {
-    const spec = buildRequest('camofox_network_request', { networkKey: 'KEY43', id: 7, includeBody: true }, CTX);
+    const spec = buildRequest('network_get_response', { networkKey: 'KEY43', id: 7, includeBody: true }, CTX);
     expect(spec.path.split('?')[0]).toBe('/network/requests/7');
     expect(new URL(spec.path, BASE).searchParams.get('includeBody')).toBe('true');
   });
 
   test('intercept sends rules as the JSON body, empty array clears', () => {
     const rules = [{ url: 'https://x.com/a', method: 'GET', action: 'abort' }];
-    const spec = buildRequest('camofox_network_intercept', { networkKey: 'KEY43', rules }, CTX);
+    const spec = buildRequest('network_intercept', { networkKey: 'KEY43', rules }, CTX);
     expect(spec.method).toBe('PUT');
     expect(spec.body).toEqual({ rules });
-    expect(buildRequest('camofox_network_intercept', { networkKey: 'KEY43' }, CTX).body).toEqual({ rules: [] });
+    expect(buildRequest('network_intercept', { networkKey: 'KEY43' }, CTX).body).toEqual({ rules: [] });
   });
 
   test('console tools address the tab by path and the user by query or body', () => {
-    const read = buildRequest('camofox_console', { tabId: 'T1', type: 'error', limit: 5 }, CTX);
+    const read = buildRequest('get_console', { tabId: 'T1', type: 'error', limit: 5 }, CTX);
     expect(`${read.method} ${read.path.split('?')[0]}`).toBe('GET /tabs/T1/console');
     const params = new URL(read.path, BASE).searchParams;
     expect(params.get('type')).toBe('error');
     expect(params.get('limit')).toBe('5');
-    expect(buildRequest('camofox_page_errors', { tabId: 'T1' }, CTX).path.split('?')[0]).toBe('/tabs/T1/errors');
-    const clear = buildRequest('camofox_console_clear', { tabId: 'T1' }, CTX);
+    expect(buildRequest('get_page_errors', { tabId: 'T1' }, CTX).path.split('?')[0]).toBe('/tabs/T1/errors');
+    const clear = buildRequest('clear_console', { tabId: 'T1' }, CTX);
     expect(`${clear.method} ${clear.path}`).toBe('POST /tabs/T1/console/clear');
     expect(clear.body).toEqual({ userId: 'u1' });
   });
 
   test('preset and proxy-profile reads need no arguments', () => {
-    expect(buildRequest('camofox_presets', {}, CTX).path).toBe('/presets');
-    expect(buildRequest('camofox_proxy_profiles', {}, CTX).path).toBe('/proxy-profiles');
+    expect(buildRequest('list_presets', {}, CTX).path).toBe('/presets');
+    expect(buildRequest('list_proxy_profiles', {}, CTX).path).toBe('/proxy-profiles');
   });
 });
 
 describe('buildRequest', () => {
   test.each([
-    ['camofox_create_tab', { url: 'https://x.com' }, { method: 'POST', path: '/tabs', auth: 'accessKey', kind: 'json' }],
-    ['camofox_snapshot', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/snapshot?userId=u1&includeScreenshot=true', auth: 'accessKey', kind: 'snapshot' }],
-    ['camofox_snapshot', { tabId: 't1', offset: 40 }, { method: 'GET', path: '/tabs/t1/snapshot?userId=u1&includeScreenshot=true&offset=40', auth: 'accessKey', kind: 'snapshot' }],
-    ['camofox_click', { tabId: 't1', ref: 'e1' }, { method: 'POST', path: '/tabs/t1/click', auth: 'accessKey', kind: 'json' }],
-    ['camofox_type', { tabId: 't1', text: 'hi', pressEnter: true }, { method: 'POST', path: '/tabs/t1/type', auth: 'accessKey', kind: 'json' }],
-    ['camofox_navigate', { tabId: 't1', url: 'https://y.com' }, { method: 'POST', path: '/tabs/t1/navigate', auth: 'accessKey', kind: 'json' }],
-    ['camofox_scroll', { tabId: 't1', direction: 'down', amount: 200 }, { method: 'POST', path: '/tabs/t1/scroll', auth: 'accessKey', kind: 'json' }],
-    ['camofox_upload', { tabId: 't1', path: '/uploads/a.pdf', ref: 'e3' }, { method: 'POST', path: '/tabs/t1/upload', auth: 'accessKey', kind: 'json' }],
-    ['camofox_screenshot', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/screenshot?userId=u1', auth: 'accessKey', kind: 'image' }],
-    ['camofox_screenshot', { tabId: 't1', fullPage: true }, { method: 'GET', path: '/tabs/t1/screenshot?userId=u1&fullPage=true', auth: 'accessKey', kind: 'image' }],
-    ['camofox_screenshot', { tabId: 't1', fullPage: false }, { method: 'GET', path: '/tabs/t1/screenshot?userId=u1', auth: 'accessKey', kind: 'image' }],
-    ['camofox_close_tab', { tabId: 't1' }, { method: 'DELETE', path: '/tabs/t1?userId=u1', auth: 'accessKey', kind: 'json' }],
-    ['camofox_evaluate', { tabId: 't1', expression: '1+1' }, { method: 'POST', path: '/tabs/t1/evaluate', auth: 'accessKey', kind: 'json' }],
-    ['camofox_list_tabs', {}, { method: 'GET', path: '/tabs?userId=u1', auth: 'accessKey', kind: 'json' }],
-    ['camofox_activate', { tabId: 't1' }, { method: 'POST', path: '/tabs/t1/activate', auth: 'accessKey', kind: 'json' }],
-    ['camofox_ax', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/ax?userId=u1', auth: 'accessKey', kind: 'json' }],
-    ['camofox_actionables', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/actionables?userId=u1', auth: 'accessKey', kind: 'json' }],
-    ['camofox_actionables', { tabId: 't1', limit: 50 }, { method: 'GET', path: '/tabs/t1/actionables?userId=u1&limit=50', auth: 'accessKey', kind: 'json' }],
-    ['camofox_table_rows', { tabId: 't1', tableId: 'table-0' }, { method: 'GET', path: '/tabs/t1/tables/table-0/rows?userId=u1', auth: 'accessKey', kind: 'json' }],
-    ['camofox_table_rows', { tabId: 't1', tableId: 'table-0', offset: 20, limit: 10 }, { method: 'GET', path: '/tabs/t1/tables/table-0/rows?userId=u1&offset=20&limit=10', auth: 'accessKey', kind: 'json' }],
-    ['camofox_mouse_wheel', { tabId: 't1', ref: 'e1', deltaY: 300 }, { method: 'POST', path: '/tabs/t1/mouse-wheel', auth: 'accessKey', kind: 'json' }],
-    ['camofox_drag', { tabId: 't1', start: { x: 1, y: 2 }, end: { x: 3, y: 4 } }, { method: 'POST', path: '/tabs/t1/drag', auth: 'accessKey', kind: 'json' }],
-    ['camofox_init_script', { tabId: 't1', script: 'window.x=1' }, { method: 'POST', path: '/tabs/t1/init-script', auth: 'accessKey', kind: 'json' }],
-    ['camofox_export_storage_state', {}, { method: 'GET', path: '/sessions/u1/storage_state', auth: 'accessKey', kind: 'json' }],
-    ['camofox_import_local_storage', { origins: [{ origin: 'https://x.com', localStorage: [{ name: 'a', value: 'b' }] }] }, { method: 'POST', path: '/sessions/u1/local-storage', auth: 'accessKey', kind: 'json' }],
-    ['camofox_back', { tabId: 't1' }, { method: 'POST', path: '/tabs/t1/back', auth: 'accessKey', kind: 'json' }],
-    ['camofox_forward', { tabId: 't1' }, { method: 'POST', path: '/tabs/t1/forward', auth: 'accessKey', kind: 'json' }],
-    ['camofox_refresh', { tabId: 't1' }, { method: 'POST', path: '/tabs/t1/refresh', auth: 'accessKey', kind: 'json' }],
-    ['camofox_press', { tabId: 't1', key: 'Enter' }, { method: 'POST', path: '/tabs/t1/press', auth: 'accessKey', kind: 'json' }],
-    ['camofox_select', { tabId: 't1', ref: 'e1', option: 'US' }, { method: 'POST', path: '/tabs/t1/select', auth: 'accessKey', kind: 'json' }],
-    ['camofox_viewport', { tabId: 't1', width: 800, height: 600 }, { method: 'POST', path: '/tabs/t1/viewport', auth: 'accessKey', kind: 'json' }],
-    ['camofox_wait', { tabId: 't1', timeout: 5000 }, { method: 'POST', path: '/tabs/t1/wait', auth: 'accessKey', kind: 'json' }],
-    ['camofox_extract', { tabId: 't1', schema: { type: 'object' } }, { method: 'POST', path: '/tabs/t1/extract', auth: 'accessKey', kind: 'json' }],
-    ['camofox_links', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/links?userId=u1', auth: 'accessKey', kind: 'json' }],
-    ['camofox_links', { tabId: 't1', limit: 10, offset: 20 }, { method: 'GET', path: '/tabs/t1/links?userId=u1&limit=10&offset=20', auth: 'accessKey', kind: 'json' }],
-    ['camofox_images', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/images?userId=u1', auth: 'accessKey', kind: 'json' }],
-    ['camofox_images', { tabId: 't1', includeData: true, maxBytes: 1000, limit: 5 }, { method: 'GET', path: '/tabs/t1/images?userId=u1&limit=5&includeData=true&maxBytes=1000', auth: 'accessKey', kind: 'json' }],
-    ['camofox_snapshot', { tabId: 't1', annotateScreenshot: true }, { method: 'GET', path: '/tabs/t1/snapshot?userId=u1&includeScreenshot=true&annotateScreenshot=true', auth: 'accessKey', kind: 'snapshot' }],
+    ['create_tab', { url: 'https://x.com' }, { method: 'POST', path: '/tabs', auth: 'accessKey', kind: 'json' }],
+    ['snapshot', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/snapshot?userId=u1&includeScreenshot=true', auth: 'accessKey', kind: 'snapshot' }],
+    ['snapshot', { tabId: 't1', offset: 40 }, { method: 'GET', path: '/tabs/t1/snapshot?userId=u1&includeScreenshot=true&offset=40', auth: 'accessKey', kind: 'snapshot' }],
+    ['click', { tabId: 't1', ref: 'e1' }, { method: 'POST', path: '/tabs/t1/click', auth: 'accessKey', kind: 'json' }],
+    ['type_text', { tabId: 't1', text: 'hi', pressEnter: true }, { method: 'POST', path: '/tabs/t1/type', auth: 'accessKey', kind: 'json' }],
+    ['navigate', { tabId: 't1', url: 'https://y.com' }, { method: 'POST', path: '/tabs/t1/navigate', auth: 'accessKey', kind: 'json' }],
+    ['scroll', { tabId: 't1', direction: 'down', amount: 200 }, { method: 'POST', path: '/tabs/t1/scroll', auth: 'accessKey', kind: 'json' }],
+    ['upload', { tabId: 't1', path: '/uploads/a.pdf', ref: 'e3' }, { method: 'POST', path: '/tabs/t1/upload', auth: 'accessKey', kind: 'json' }],
+    ['screenshot', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/screenshot?userId=u1', auth: 'accessKey', kind: 'image' }],
+    ['screenshot', { tabId: 't1', fullPage: true }, { method: 'GET', path: '/tabs/t1/screenshot?userId=u1&fullPage=true', auth: 'accessKey', kind: 'image' }],
+    ['screenshot', { tabId: 't1', fullPage: false }, { method: 'GET', path: '/tabs/t1/screenshot?userId=u1', auth: 'accessKey', kind: 'image' }],
+    ['close_tab', { tabId: 't1' }, { method: 'DELETE', path: '/tabs/t1?userId=u1', auth: 'accessKey', kind: 'json' }],
+    ['evaluate_js', { tabId: 't1', expression: '1+1' }, { method: 'POST', path: '/tabs/t1/evaluate', auth: 'accessKey', kind: 'json' }],
+    ['list_tabs', {}, { method: 'GET', path: '/tabs?userId=u1', auth: 'accessKey', kind: 'json' }],
+    ['activate', { tabId: 't1' }, { method: 'POST', path: '/tabs/t1/activate', auth: 'accessKey', kind: 'json' }],
+    ['ax', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/ax?userId=u1', auth: 'accessKey', kind: 'json' }],
+    ['actionables', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/actionables?userId=u1', auth: 'accessKey', kind: 'json' }],
+    ['actionables', { tabId: 't1', limit: 50 }, { method: 'GET', path: '/tabs/t1/actionables?userId=u1&limit=50', auth: 'accessKey', kind: 'json' }],
+    ['table_rows', { tabId: 't1', tableId: 'table-0' }, { method: 'GET', path: '/tabs/t1/tables/table-0/rows?userId=u1', auth: 'accessKey', kind: 'json' }],
+    ['table_rows', { tabId: 't1', tableId: 'table-0', offset: 20, limit: 10 }, { method: 'GET', path: '/tabs/t1/tables/table-0/rows?userId=u1&offset=20&limit=10', auth: 'accessKey', kind: 'json' }],
+    ['mouse_wheel', { tabId: 't1', ref: 'e1', deltaY: 300 }, { method: 'POST', path: '/tabs/t1/mouse-wheel', auth: 'accessKey', kind: 'json' }],
+    ['drag', { tabId: 't1', start: { x: 1, y: 2 }, end: { x: 3, y: 4 } }, { method: 'POST', path: '/tabs/t1/drag', auth: 'accessKey', kind: 'json' }],
+    ['init_script', { tabId: 't1', script: 'window.x=1' }, { method: 'POST', path: '/tabs/t1/init-script', auth: 'accessKey', kind: 'json' }],
+    ['export_storage_state', {}, { method: 'GET', path: '/sessions/u1/storage_state', auth: 'accessKey', kind: 'json' }],
+    ['import_local_storage', { origins: [{ origin: 'https://x.com', localStorage: [{ name: 'a', value: 'b' }] }] }, { method: 'POST', path: '/sessions/u1/local-storage', auth: 'accessKey', kind: 'json' }],
+    ['go_back', { tabId: 't1' }, { method: 'POST', path: '/tabs/t1/back', auth: 'accessKey', kind: 'json' }],
+    ['go_forward', { tabId: 't1' }, { method: 'POST', path: '/tabs/t1/forward', auth: 'accessKey', kind: 'json' }],
+    ['refresh', { tabId: 't1' }, { method: 'POST', path: '/tabs/t1/refresh', auth: 'accessKey', kind: 'json' }],
+    ['press_key', { tabId: 't1', key: 'Enter' }, { method: 'POST', path: '/tabs/t1/press', auth: 'accessKey', kind: 'json' }],
+    ['select', { tabId: 't1', ref: 'e1', option: 'US' }, { method: 'POST', path: '/tabs/t1/select', auth: 'accessKey', kind: 'json' }],
+    ['viewport', { tabId: 't1', width: 800, height: 600 }, { method: 'POST', path: '/tabs/t1/viewport', auth: 'accessKey', kind: 'json' }],
+    ['wait_for', { tabId: 't1', timeout: 5000 }, { method: 'POST', path: '/tabs/t1/wait', auth: 'accessKey', kind: 'json' }],
+    ['extract_structured', { tabId: 't1', schema: { type: 'object' } }, { method: 'POST', path: '/tabs/t1/extract', auth: 'accessKey', kind: 'json' }],
+    ['get_links', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/links?userId=u1', auth: 'accessKey', kind: 'json' }],
+    ['get_links', { tabId: 't1', limit: 10, offset: 20 }, { method: 'GET', path: '/tabs/t1/links?userId=u1&limit=10&offset=20', auth: 'accessKey', kind: 'json' }],
+    ['images', { tabId: 't1' }, { method: 'GET', path: '/tabs/t1/images?userId=u1', auth: 'accessKey', kind: 'json' }],
+    ['images', { tabId: 't1', includeData: true, maxBytes: 1000, limit: 5 }, { method: 'GET', path: '/tabs/t1/images?userId=u1&limit=5&includeData=true&maxBytes=1000', auth: 'accessKey', kind: 'json' }],
+    ['snapshot', { tabId: 't1', annotateScreenshot: true }, { method: 'GET', path: '/tabs/t1/snapshot?userId=u1&includeScreenshot=true&annotateScreenshot=true', auth: 'accessKey', kind: 'snapshot' }],
   ])('%s → %s %s (auth=%s)', (name, args, expected) => {
     const spec = buildRequest(name, args, CTX);
     expect(spec.method).toBe(expected.method);
@@ -260,19 +260,19 @@ describe('buildRequest', () => {
   });
 
   test('create_tab body carries url + userId + sessionKey', () => {
-    const spec = buildRequest('camofox_create_tab', { url: 'https://x.com' }, CTX);
+    const spec = buildRequest('create_tab', { url: 'https://x.com' }, CTX);
     expect(spec.body).toEqual({ url: 'https://x.com', userId: 'u1', sessionKey: 'default' });
   });
 
   test('click/type/navigate/scroll forward all non-routing args + userId in body', () => {
-    const spec = buildRequest('camofox_type', { tabId: 't1', ref: 'e2', text: 'hi', pressEnter: true }, CTX);
+    const spec = buildRequest('type_text', { tabId: 't1', ref: 'e2', text: 'hi', pressEnter: true }, CTX);
     expect(spec.body).toEqual({ ref: 'e2', text: 'hi', pressEnter: true, userId: 'u1' });
     expect(spec.body.tabId).toBeUndefined();
   });
 
   test('upload forwards path/ref/selector/timeout + userId in body', () => {
     const spec = buildRequest(
-      'camofox_upload',
+      'upload',
       { tabId: 't1', path: ['/uploads/a.pdf', '/uploads/b.png'], selector: 'button.attach', timeout: 5000 },
       CTX
     );
@@ -286,26 +286,26 @@ describe('buildRequest', () => {
   });
 
   test('upload body userId comes from the session context, not tool args', () => {
-    const spec = buildRequest('camofox_upload', { tabId: 't1', path: '/uploads/a.pdf', userId: 'other' }, CTX);
+    const spec = buildRequest('upload', { tabId: 't1', path: '/uploads/a.pdf', userId: 'other' }, CTX);
     expect(spec.body.userId).toBe('u1');
   });
 
   test('evaluate body is exactly { userId, expression }', () => {
-    const spec = buildRequest('camofox_evaluate', { tabId: 't1', expression: 'document.title' }, CTX);
+    const spec = buildRequest('evaluate_js', { tabId: 't1', expression: 'document.title' }, CTX);
     expect(spec.body).toEqual({ userId: 'u1', expression: 'document.title' });
   });
 
   test('evaluate forwards timeoutMs when given', () => {
-    const spec = buildRequest('camofox_evaluate', { tabId: 't1', expression: '1', timeoutMs: 60000 }, CTX);
+    const spec = buildRequest('evaluate_js', { tabId: 't1', expression: '1', timeoutMs: 60000 }, CTX);
     expect(spec.body).toEqual({ userId: 'u1', expression: '1', timeoutMs: 60000 });
   });
 
   test('import_cookies is NOT synchronous (must use buildCookieRequest)', () => {
-    expect(() => buildRequest('camofox_import_cookies', {}, CTX)).toThrow(/buildCookieRequest/);
+    expect(() => buildRequest('import_cookies', {}, CTX)).toThrow(/buildCookieRequest/);
   });
 
   test('unknown tool throws', () => {
-    expect(() => buildRequest('camofox_bogus', {}, CTX)).toThrow(/Unknown tool/);
+    expect(() => buildRequest('bogus_tool', {}, CTX)).toThrow(/Unknown tool/);
   });
 });
 
@@ -368,7 +368,7 @@ describe('fetchSpec (mock REST)', () => {
     installFetch([
       { match: (r) => r.method === 'POST' && r.path === '/tabs', respond: (r) => { seen = r; return { body: { tabId: 't1' } }; } },
     ]);
-    const spec = buildRequest('camofox_create_tab', { url: 'https://x.com' }, CTX);
+    const spec = buildRequest('create_tab', { url: 'https://x.com' }, CTX);
     await fetchSpec(BASE, spec, cfg());
     expect(seen.headers.Authorization).toBe('Bearer ACCESS-KEY');
     expect(JSON.parse(seen.body)).toEqual({ url: 'https://x.com', userId: 'u1', sessionKey: 'default' });
@@ -377,13 +377,13 @@ describe('fetchSpec (mock REST)', () => {
   test('omits Authorization when server has no accessKey', async () => {
     let seen;
     installFetch([{ match: (r) => r.method === 'GET' && r.path === '/tabs?userId=u1', respond: (r) => { seen = r; return { body: [] }; } }]);
-    await fetchSpec(BASE, buildRequest('camofox_list_tabs', {}, CTX), cfg({ accessKey: '' }));
+    await fetchSpec(BASE, buildRequest('list_tabs', {}, CTX), cfg({ accessKey: '' }));
     expect(seen.headers.Authorization).toBeUndefined();
   });
 
   test('throws on non-2xx with status + body', async () => {
     installFetch([{ match: () => true, respond: () => ({ status: 403, body: { error: 'Forbidden' } }) }]);
-    await expect(fetchSpec(BASE, buildRequest('camofox_list_tabs', {}, CTX), cfg())).rejects.toThrow(/403/);
+    await expect(fetchSpec(BASE, buildRequest('list_tabs', {}, CTX), cfg())).rejects.toThrow(/403/);
   });
 
   test('screenshot decodes image bytes to a base64 image block', async () => {
@@ -391,7 +391,7 @@ describe('fetchSpec (mock REST)', () => {
     installFetch([
       { match: (r) => r.method === 'GET' && r.path === '/tabs/t1/screenshot?userId=u1', respond: () => ({ headers: { 'content-type': 'image/png' }, buffer: pngBytes }) },
     ]);
-    const out = await fetchSpec(BASE, buildRequest('camofox_screenshot', { tabId: 't1' }, CTX), cfg());
+    const out = await fetchSpec(BASE, buildRequest('screenshot', { tabId: 't1' }, CTX), cfg());
     expect(out).toMatchObject({ type: 'image', mimeType: 'image/png' });
     expect(out.data).toBe(pngBytes.toString('base64'));
   });
@@ -405,7 +405,7 @@ describe('fetchSpec (mock REST)', () => {
         respond: (r) => { seen = r; return { headers: { 'content-type': 'image/png' }, buffer: pngBytes }; },
       },
     ]);
-    const out = await fetchSpec(BASE, buildRequest('camofox_screenshot', { tabId: 't1', fullPage: true }, CTX), cfg());
+    const out = await fetchSpec(BASE, buildRequest('screenshot', { tabId: 't1', fullPage: true }, CTX), cfg());
     expect(seen.headers.Authorization).toBe('Bearer ACCESS-KEY');
     expect(out).toEqual({ type: 'image', data: pngBytes.toString('base64'), mimeType: 'image/png' });
   });
@@ -414,7 +414,7 @@ describe('fetchSpec (mock REST)', () => {
     installFetch([
       { match: () => true, respond: () => ({ headers: { 'content-type': 'application/json' }, body: { error: 'tab closed' } }) },
     ]);
-    await expect(fetchSpec(BASE, buildRequest('camofox_screenshot', { tabId: 't1' }, CTX), cfg())).rejects.toThrow(/Screenshot failed/);
+    await expect(fetchSpec(BASE, buildRequest('screenshot', { tabId: 't1' }, CTX), cfg())).rejects.toThrow(/Screenshot failed/);
   });
 });
 
@@ -424,10 +424,10 @@ describe('runTool (end-to-end)', () => {
     let seen;
     installFetch([{ match: (r) => r.method === 'POST' && r.path === '/tabs/t1/evaluate', respond: (r) => { seen = r; return { body: { ok: true } }; } }]);
     const allowed = cfg({ allowedUserIds: ['shared'] });
-    await runTool('camofox_evaluate', { tabId: 't1', expression: '1', userId: 'shared' }, CTX, BASE, allowed);
+    await runTool('evaluate_js', { tabId: 't1', expression: '1', userId: 'shared' }, CTX, BASE, allowed);
     expect(JSON.parse(seen.body)).toEqual({ userId: 'shared', expression: '1' });
     installFetch([{ match: (r) => r.method === 'POST' && r.path === '/tabs', respond: (r) => { seen = r; return { body: { tabId: 't2' } }; } }]);
-    await runTool('camofox_create_tab', { url: 'https://x.com', userId: 'shared', sessionKey: 's2' }, CTX, BASE, allowed);
+    await runTool('create_tab', { url: 'https://x.com', userId: 'shared', sessionKey: 's2' }, CTX, BASE, allowed);
     expect(JSON.parse(seen.body)).toEqual({ url: 'https://x.com', userId: 'shared', sessionKey: 's2' });
     expect(TOOL_DEFS.every((t) => t.inputSchema.properties.userId && !t.inputSchema.required.includes('userId'))).toBe(true);
   });
@@ -440,7 +440,7 @@ describe('runTool (end-to-end)', () => {
       { match: (r) => r.method === 'GET' && r.path === '/tabs/t1/evaluate/j1?userId=u1&waitMs=60000',
         respond: () => (++polls < 2 ? { body: { jobId: 'j1', state: 'running' } } : { body: { ok: true, jobId: 'j1', state: 'done', result: 7 } }) },
     ]);
-    const { payload } = await runTool('camofox_evaluate', { tabId: 't1', expression: 'x', timeoutMs: 600000 }, CTX, BASE, cfg());
+    const { payload } = await runTool('evaluate_js', { tabId: 't1', expression: 'x', timeoutMs: 600000 }, CTX, BASE, cfg());
     expect(seen[0]).toEqual({ userId: 'u1', expression: 'x', timeoutMs: 600000, async: true });
     expect(payload.result).toBe(7);
     expect(polls).toBe(2);
@@ -451,7 +451,7 @@ describe('runTool (end-to-end)', () => {
       { match: (r) => r.method === 'POST', respond: () => ({ status: 202, body: { jobId: 'j1', state: 'running' } }) },
       { match: (r) => r.method === 'GET', respond: () => ({ body: { jobId: 'j1', state: 'timeout', code: 'evaluate_timeout', tabKept: true } }) },
     ]);
-    await expect(runTool('camofox_evaluate', { tabId: 't1', expression: 'x', timeoutMs: 60000 }, CTX, BASE, cfg()))
+    await expect(runTool('evaluate_js', { tabId: 't1', expression: 'x', timeoutMs: 60000 }, CTX, BASE, cfg()))
       .rejects.toThrow(/^504: .*evaluate_timeout/);
   });
 
@@ -464,7 +464,7 @@ describe('runTool (end-to-end)', () => {
         { match: (r) => r.method === 'POST', respond: () => ({ status: 202, body: { jobId: 'j1', state: 'running' } }) },
         { match: (r) => r.method === 'GET', respond: () => { now += 60000; return { body: { jobId: 'j1', state: 'running' } }; } },
       ]);
-      await expect(runTool('camofox_evaluate', { tabId: 't1', expression: 'x', timeoutMs: 60000 }, CTX, BASE, cfg()))
+      await expect(runTool('evaluate_js', { tabId: 't1', expression: 'x', timeoutMs: 60000 }, CTX, BASE, cfg()))
         .rejects.toThrow(/^504: .*evaluate_timeout.*past its deadline/);
     } finally {
       Date.now = realNow;
@@ -473,21 +473,21 @@ describe('runTool (end-to-end)', () => {
 
   test('a server without jobs answers the start request directly', async () => {
     installFetch([{ match: (r) => r.method === 'POST', respond: () => ({ body: { ok: true, result: 3 } }) }]);
-    const { payload } = await runTool('camofox_evaluate', { tabId: 't1', expression: 'x', timeoutMs: 60000 }, CTX, BASE, cfg());
+    const { payload } = await runTool('evaluate_js', { tabId: 't1', expression: 'x', timeoutMs: 60000 }, CTX, BASE, cfg());
     expect(payload).toEqual({ ok: true, result: 3 });
   });
 
   test('a per-call userId outside CAMOFOX_MCP_USER_IDS is refused before any request', async () => {
     installFetch([]);
-    await expect(runTool('camofox_evaluate', { tabId: 't1', expression: '1', userId: 'shared' }, CTX, BASE, cfg()))
+    await expect(runTool('evaluate_js', { tabId: 't1', expression: '1', userId: 'shared' }, CTX, BASE, cfg()))
       .rejects.toThrow(/not in CAMOFOX_MCP_USER_IDS/);
     installFetch([{ match: () => true, respond: () => ({ body: { ok: true } }) }]);
-    await expect(runTool('camofox_evaluate', { tabId: 't1', expression: '1', userId: 'u1' }, CTX, BASE, cfg())).resolves.toBeTruthy();
+    await expect(runTool('evaluate_js', { tabId: 't1', expression: '1', userId: 'u1' }, CTX, BASE, cfg())).resolves.toBeTruthy();
   });
 
   test('create_tab round-trips through the real REST shape', async () => {
     installFetch([{ match: (r) => r.method === 'POST' && r.path === '/tabs', respond: () => ({ body: { tabId: 't9', url: 'https://x.com' } }) }]);
-    const { spec, payload } = await runTool('camofox_create_tab', { url: 'https://x.com' }, CTX, BASE, cfg());
+    const { spec, payload } = await runTool('create_tab', { url: 'https://x.com' }, CTX, BASE, cfg());
     expect(payload).toEqual({ tabId: 't9', url: 'https://x.com' });
     const content = adaptResponse(spec, payload);
     expect(content[0].type).toBe('text');
@@ -497,7 +497,7 @@ describe('runTool (end-to-end)', () => {
     installFetch([
       { match: (r) => r.method === 'GET' && r.path.startsWith('/tabs/t1/snapshot'), respond: () => ({ body: { url: 'u', snapshot: 's', screenshot: { data: 'IMG', mimeType: 'image/png' } } }) },
     ]);
-    const { spec, payload } = await runTool('camofox_snapshot', { tabId: 't1' }, CTX, BASE, cfg());
+    const { spec, payload } = await runTool('snapshot', { tabId: 't1' }, CTX, BASE, cfg());
     const content = adaptResponse(spec, payload);
     expect(content).toHaveLength(2);
     expect(content[1]).toMatchObject({ type: 'image', data: 'IMG' });
@@ -511,7 +511,7 @@ describe('runTool (end-to-end)', () => {
         respond: (r) => { seen = r; return { body: { ok: true, attached: ['/uploads/a.pdf'], via: 'input' } }; },
       },
     ]);
-    const { spec, payload } = await runTool('camofox_upload', { tabId: 't1', path: '/uploads/a.pdf', ref: 'e3' }, CTX, BASE, cfg());
+    const { spec, payload } = await runTool('upload', { tabId: 't1', path: '/uploads/a.pdf', ref: 'e3' }, CTX, BASE, cfg());
     expect(seen.headers.Authorization).toBe('Bearer ACCESS-KEY');
     expect(JSON.parse(seen.body)).toEqual({ path: '/uploads/a.pdf', ref: 'e3', userId: 'u1' });
     expect(JSON.parse(adaptResponse(spec, payload)[0].text)).toEqual({ ok: true, attached: ['/uploads/a.pdf'], via: 'input' });
@@ -522,7 +522,7 @@ describe('runTool (end-to-end)', () => {
       { match: (r) => r.path === '/tabs/t1/upload', respond: () => ({ status: 400, body: { error: 'path resolves outside the upload directory' } }) },
     ]);
     await expect(
-      runTool('camofox_upload', { tabId: 't1', path: '/etc/passwd' }, CTX, BASE, cfg())
+      runTool('upload', { tabId: 't1', path: '/etc/passwd' }, CTX, BASE, cfg())
     ).rejects.toThrow(/400: .*outside the upload directory/);
   });
 });
@@ -556,7 +556,7 @@ describe('cookie import contract', () => {
       },
     ]);
     const { spec, payload } = await runTool(
-      'camofox_import_cookies',
+      'import_cookies',
       { cookiesPath: 'cookies.txt', domainSuffix: 'example.com' },
       CTX,
       BASE,
@@ -591,7 +591,7 @@ describe('cookie import contract', () => {
 describe('host equivalence', () => {
   test('every tool name is buildable and listed', () => {
     for (const name of TOOL_NAMES) {
-      if (name === 'camofox_import_cookies') {
+      if (name === 'import_cookies') {
         expect(() => buildRequest(name, {}, CTX)).toThrow(/buildCookieRequest/);
       } else {
         expect(() => buildRequest(name, { tabId: 't1', url: 'u', expression: 'e', text: 'x', direction: 'down' }, CTX)).not.toThrow();

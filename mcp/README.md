@@ -170,24 +170,24 @@ claude mcp add camofox-browser -- node /Users/you/src/camofox-browser/mcp/server
 | Cursor | Settings → MCP — server shows green |
 | opencode | `opencode mcp list` |
 
-You should see 12 tools: `camofox_create_tab`, `camofox_snapshot`, `camofox_click`, `camofox_type`, `camofox_upload`, `camofox_navigate`, `camofox_scroll`, `camofox_screenshot`, `camofox_evaluate`, `camofox_list_tabs`, `camofox_close_tab`, `camofox_import_cookies`.
+You should see 12 tools: `create_tab`, `snapshot`, `click`, `type_text`, `upload`, `navigate`, `scroll`, `screenshot`, `evaluate_js`, `list_tabs`, `close_tab`, `import_cookies`.
 
 ## Tools
 
 | Tool | Purpose |
 |------|---------|
-| `camofox_create_tab` | Open a URL → returns `tabId` |
-| `camofox_snapshot` | Accessibility snapshot + element refs (`e1`, `e2`, ...) + screenshot |
-| `camofox_navigate` | Go to a URL **or** use a search macro (`@google_search`, `@reddit_search`, ...) |
-| `camofox_click` | Click by element ref (`e1`) or CSS selector |
-| `camofox_type` | Type text into a ref/selector, optional `pressEnter` |
-| `camofox_upload` | Attach files to an upload control; `path` (string or array) must be absolute and inside the REST server's `CAMOFOX_UPLOADS_DIR`, optional trigger `ref`/`selector` |
-| `camofox_scroll` | Scroll by pixels (unreliable on lazy-load pages — prefer `camofox_evaluate`) |
-| `camofox_screenshot` | Standalone screenshot, optional `fullPage: true` for the full scrollable page |
-| `camofox_evaluate` | Run JS in page context — extract data, call page APIs, scroll via `window.scrollTo` |
-| `camofox_list_tabs` | List open tabs in this session |
-| `camofox_close_tab` | Close a tab |
-| `camofox_import_cookies` | Import a Netscape cookie file (needs `CAMOFOX_API_KEY`) |
+| `create_tab` | Open a URL → returns `tabId` |
+| `snapshot` | Accessibility snapshot + element refs (`e1`, `e2`, ...) + screenshot |
+| `navigate` | Go to a URL **or** use a search macro (`@google_search`, `@reddit_search`, ...) |
+| `click` | Click by element ref (`e1`) or CSS selector |
+| `type_text` | Type text into a ref/selector, optional `pressEnter` |
+| `upload` | Attach files to an upload control; `path` (string or array) must be absolute and inside the REST server's `CAMOFOX_UPLOADS_DIR`, optional trigger `ref`/`selector` |
+| `scroll` | Scroll by pixels (unreliable on lazy-load pages — prefer `evaluate_js`) |
+| `screenshot` | Standalone screenshot, optional `fullPage: true` for the full scrollable page |
+| `evaluate_js` | Run JS in page context — extract data, call page APIs, scroll via `window.scrollTo` |
+| `list_tabs` | List open tabs in this session |
+| `close_tab` | Close a tab |
+| `import_cookies` | Import a Netscape cookie file (needs `CAMOFOX_API_KEY`) |
 
 ## Workflow
 
@@ -210,14 +210,14 @@ Element refs are unambiguous and preferred over CSS selectors — a selector tha
 | `CAMOFOX_SESSION_KEY` | `default` | Tab partition within the user |
 | `CAMOFOX_MCP_USER_IDS` | _(unset)_ | Comma-separated userIds a tool call may pass as its optional `userId` argument to reach tabs of another profile. Without it, a `userId` other than this server's own is refused. Calls may also pass `sessionKey` to choose the tab group when creating a tab. |
 | `CAMOFOX_ACCESS_KEY` | _(unset)_ | Global bearer token gating the REST server (superkey). If set, forwarded as `Authorization: Bearer <key>` on **every** tool call automatically — must match the REST server's own `CAMOFOX_ACCESS_KEY`. Without this, a globally-authenticated REST server rejects all tool calls except cookie import. |
-| `CAMOFOX_API_KEY` | _(unset)_ | Self-chosen secret gating cookie import. Optional on localhost; required on remote/production and must match the REST server's `CAMOFOX_API_KEY`. Only affects `camofox_import_cookies`. |
+| `CAMOFOX_API_KEY` | _(unset)_ | Self-chosen secret gating cookie import. Optional on localhost; required on remote/production and must match the REST server's `CAMOFOX_API_KEY`. Only affects `import_cookies`. |
 
 ## Troubleshooting
 
 - **`503 session_expired` / `tab create timed out`** — the REST server's browser session died (often after a prior failed call destabilized it). Restart `npm start`.
-- **`camofox_scroll` returns `{ok:true}` but the page doesn't move** — expected on lazy-load / virtual-scroll pages; the server's `mouse.wheel` no-ops there. Use `camofox_evaluate` with `window.scrollTo` / `scrollBy`.
+- **`scroll` returns `{ok:true}` but the page doesn't move** — expected on lazy-load / virtual-scroll pages; the server's `mouse.wheel` no-ops there. Use `evaluate_js` with `window.scrollTo` / `scrollBy`.
 - **`422 strict mode violation ... resolved to N elements`** on `click` — CSS selector matched multiple elements. Re-snapshot and click by element ref.
-- **`403 Forbidden` on `camofox_import_cookies`** — key mismatch between REST server and MCP server, or hitting a remote server without `CAMOFOX_API_KEY`.
+- **`403 Forbidden` on `import_cookies`** — key mismatch between REST server and MCP server, or hitting a remote server without `CAMOFOX_API_KEY`.
 - **`401`/`403` on every tool call, not just cookie import** — the REST server has `CAMOFOX_ACCESS_KEY` set. Set the same `CAMOFOX_ACCESS_KEY` in the MCP server's env (see table above) — it's forwarded automatically as `Authorization: Bearer` once set.
 
 ## Testing (developer)

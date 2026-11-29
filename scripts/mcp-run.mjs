@@ -3,7 +3,7 @@
 // Claude Code usage (long-lived process, fixed userId). Takes a JSON sequence
 // as a CLI argument.
 //
-// Usage: node scripts/mcp-run.mjs '[["camofox_create_tab",{"url":"..."}],["camofox_snapshot",{}]]'
+// Usage: node scripts/mcp-run.mjs '[["create_tab",{"url":"..."}],["snapshot",{}]]'
 // A snapshot's tabId is auto-substituted from the prior create_tab result ("${tabId}").
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";

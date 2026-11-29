@@ -72,175 +72,175 @@
     },
     "tools": [
       {
-        "name": "camofox_create_tab",
+        "name": "create_tab",
         "description": "Open a new browser tab at a URL"
       },
       {
-        "name": "camofox_snapshot",
+        "name": "snapshot",
         "description": "Get accessibility snapshot with element refs"
       },
       {
-        "name": "camofox_click",
+        "name": "click",
         "description": "Click an element by ref or CSS selector"
       },
       {
-        "name": "camofox_type",
+        "name": "type_text",
         "description": "Type text into an element"
       },
       {
-        "name": "camofox_upload",
+        "name": "upload",
         "description": "Attach files from the upload directory to an upload control"
       },
       {
-        "name": "camofox_navigate",
+        "name": "navigate",
         "description": "Navigate to URL or search macro"
       },
       {
-        "name": "camofox_scroll",
+        "name": "scroll",
         "description": "Scroll page up/down/left/right"
       },
       {
-        "name": "camofox_screenshot",
+        "name": "screenshot",
         "description": "Capture page screenshot"
       },
       {
-        "name": "camofox_close_tab",
+        "name": "close_tab",
         "description": "Close a browser tab"
       },
       {
-        "name": "camofox_evaluate",
+        "name": "evaluate_js",
         "description": "Execute JavaScript in a Camoufox tab page context"
       },
       {
-        "name": "camofox_list_tabs",
+        "name": "list_tabs",
         "description": "List open tabs for a user"
       },
       {
-        "name": "camofox_activate",
+        "name": "activate",
         "description": "Bring a Camoufox tab to the front (focus/activate it)"
       },
       {
-        "name": "camofox_ax",
+        "name": "ax",
         "description": "Get the raw accessibility tree of a Camoufox page (unfiltered, no element refs)"
       },
       {
-        "name": "camofox_actionables",
+        "name": "actionables",
         "description": "List the clickable and fillable elements on a Camoufox page as candidate interaction targets, each with its ref"
       },
       {
-        "name": "camofox_table_rows",
+        "name": "table_rows",
         "description": "Read one page of rows from a table on a Camoufox page"
       },
       {
-        "name": "camofox_mouse_wheel",
+        "name": "mouse_wheel",
         "description": "Send a mouse wheel scroll over a specific element (by ref) or coordinate in a Camoufox tab"
       },
       {
-        "name": "camofox_drag",
+        "name": "drag",
         "description": "Perform a trusted press-move-release mouse drag between two coordinates in a Camoufox tab"
       },
       {
-        "name": "camofox_init_script",
+        "name": "init_script",
         "description": "Register a script that runs in the page context before every subsequent navigation in a Camoufox tab"
       },
       {
-        "name": "camofox_export_storage_state",
+        "name": "export_storage_state",
         "description": "Export the current session cookies and storage state (Playwright storageState format) for the current user"
       },
       {
-        "name": "camofox_import_local_storage",
+        "name": "import_local_storage",
         "description": "Seed localStorage for one or more HTTP(S) origins in the current session"
       },
       {
-        "name": "camofox_back",
+        "name": "go_back",
         "description": "Go back one entry in a Camoufox tab's history"
       },
       {
-        "name": "camofox_forward",
+        "name": "go_forward",
         "description": "Go forward one entry in a Camoufox tab's history"
       },
       {
-        "name": "camofox_refresh",
+        "name": "refresh",
         "description": "Reload the current page in a Camoufox tab"
       },
       {
-        "name": "camofox_press",
+        "name": "press_key",
         "description": "Press a single keyboard key in a Camoufox tab (e.g., Enter, Escape, Tab, ArrowDown)"
       },
       {
-        "name": "camofox_select",
+        "name": "select",
         "description": "Choose an option in a native <select> dropdown in a Camoufox tab, by ref or CSS selector"
       },
       {
-        "name": "camofox_viewport",
+        "name": "viewport",
         "description": "Set the viewport (window) size of a Camoufox tab in pixels"
       },
       {
-        "name": "camofox_wait",
+        "name": "wait_for",
         "description": "Wait for a Camoufox page to settle before continuing: up to timeout ms, optionally until the network is idle, optionally dismissing a consent dialog"
       },
       {
-        "name": "camofox_extract",
+        "name": "extract_structured",
         "description": "Extract structured data from a Camoufox page using a JSON Schema describing the fields to pull out"
       },
       {
-        "name": "camofox_links",
+        "name": "get_links",
         "description": "List the links on a Camoufox page, with pagination"
       },
       {
-        "name": "camofox_images",
+        "name": "images",
         "description": "List the images on a Camoufox page"
       },
       {
-        "name": "camofox_import_cookies",
+        "name": "import_cookies",
         "description": "Import Netscape cookie file (requires CAMOFOX_API_KEY)"
       },
       {
-        "name": "camofox_network_capabilities",
+        "name": "network_capabilities",
         "description": "Report network capture, HAR export, body capture and interception support"
       },
       {
-        "name": "camofox_network_capture_start",
+        "name": "network_capture_start",
         "description": "Resume recording a paused network capture"
       },
       {
-        "name": "camofox_network_capture_stop",
+        "name": "network_capture_stop",
         "description": "Stop recording, keeping captured requests readable"
       },
       {
-        "name": "camofox_network_requests",
+        "name": "network_list_requests",
         "description": "List sanitized network requests from a capture"
       },
       {
-        "name": "camofox_network_request",
+        "name": "network_get_response",
         "description": "Inspect one captured request, optionally with its body"
       },
       {
-        "name": "camofox_network_har",
+        "name": "network_export_har",
         "description": "Export a network capture as HAR 1.2"
       },
       {
-        "name": "camofox_network_intercept",
+        "name": "network_intercept",
         "description": "Replace fetch/XHR abort and mock rules"
       },
       {
-        "name": "camofox_console",
+        "name": "get_console",
         "description": "Read a tab's buffered console output"
       },
       {
-        "name": "camofox_page_errors",
+        "name": "get_page_errors",
         "description": "Read a tab's buffered page errors"
       },
       {
-        "name": "camofox_console_clear",
+        "name": "clear_console",
         "description": "Clear a tab's console and page-error buffers"
       },
       {
-        "name": "camofox_presets",
+        "name": "list_presets",
         "description": "List geo identity presets"
       },
       {
-        "name": "camofox_proxy_profiles",
+        "name": "list_proxy_profiles",
         "description": "List named proxy profiles (credentials redacted)"
       }
     ]

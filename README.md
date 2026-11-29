@@ -100,17 +100,17 @@ openclaw plugins install @askjo/camofox-browser
 
 **Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **43 tools**:
 
-**Tabs & navigation:** `camofox_create_tab` | `camofox_list_tabs` | `camofox_close_tab` | `camofox_activate` | `camofox_navigate` | `camofox_back` | `camofox_forward` | `camofox_refresh` | `camofox_wait`
+**Tabs & navigation:** `create_tab` | `list_tabs` | `close_tab` | `activate` | `navigate` | `go_back` | `go_forward` | `refresh` | `wait_for`
 
-**Reading the page:** `camofox_snapshot` | `camofox_ax` | `camofox_actionables` | `camofox_table_rows` | `camofox_links` | `camofox_images` | `camofox_extract` | `camofox_screenshot`
+**Reading the page:** `snapshot` | `ax` | `actionables` | `table_rows` | `get_links` | `images` | `extract_structured` | `screenshot`
 
-**Interacting:** `camofox_click` | `camofox_type` | `camofox_press` | `camofox_select` | `camofox_scroll` | `camofox_mouse_wheel` | `camofox_drag` | `camofox_upload` | `camofox_viewport`
+**Interacting:** `click` | `type_text` | `press_key` | `select` | `scroll` | `mouse_wheel` | `drag` | `upload` | `viewport`
 
-**Scripting & state:** `camofox_evaluate` | `camofox_init_script` | `camofox_import_cookies` | `camofox_export_storage_state` | `camofox_import_local_storage`
+**Scripting & state:** `evaluate_js` | `init_script` | `import_cookies` | `export_storage_state` | `import_local_storage`
 
-**Network capture & console:** `camofox_network_capabilities` | `camofox_network_capture_start` | `camofox_network_capture_stop` | `camofox_network_requests` | `camofox_network_request` | `camofox_network_har` | `camofox_network_intercept` | `camofox_console` | `camofox_page_errors` | `camofox_console_clear`
+**Network capture & console:** `network_capabilities` | `network_capture_start` | `network_capture_stop` | `network_list_requests` | `network_get_response` | `network_export_har` | `network_intercept` | `get_console` | `get_page_errors` | `clear_console`
 
-**Identity & routing:** `camofox_presets` | `camofox_proxy_profiles`
+**Identity & routing:** `list_presets` | `list_proxy_profiles`
 
 ### Standalone
 
@@ -258,7 +258,7 @@ The default directory is `~/.camofox/cookies/`. Override with `CAMOFOX_COOKIES_D
 
 > Import my LinkedIn cookies from linkedin.txt
 
-The agent calls `camofox_import_cookies` -> reads the file -> POSTs to the server with the Bearer token -> cookies are injected into the browser session. Subsequent `camofox_create_tab` calls to linkedin.com will be authenticated.
+The agent calls `import_cookies` -> reads the file -> POSTs to the server with the Bearer token -> cookies are injected into the browser session. Subsequent `create_tab` calls to linkedin.com will be authenticated.
 
 #### How it works
 
@@ -266,7 +266,7 @@ The agent calls `camofox_import_cookies` -> reads the file -> POSTs to the serve
 ~/.camofox/cookies/linkedin.txt          (Netscape format, on disk)
         |
         v
-camofox_import_cookies tool              (parses file, filters by domain)
+import_cookies tool              (parses file, filters by domain)
         |
         v  POST /sessions/:userId/cookies
         |  Authorization: Bearer <CAMOFOX_API_KEY>
@@ -457,7 +457,7 @@ capture expires after `CAMOFOX_NETWORK_TTL_MS` (or 5 min after `stop`).
 > scheme), so on this pairing `PUT /network/intercept` answers `501` and
 > `GET /network/capabilities` flips `interception` to `false` after the first
 > attempt — recording, request detail and HAR export keep working. Check
-> `camofox_network_capabilities` before relying on mocks.
+> `network_capabilities` before relying on mocks.
 
 **Console output** (`GET /tabs/:tabId/console`, `GET /tabs/:tabId/errors`,
 `POST /tabs/:tabId/console/clear`) buffers `console` and `pageerror` events per

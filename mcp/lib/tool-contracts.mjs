@@ -69,7 +69,7 @@ const SEARCH_MACROS = [
  */
 export const TOOL_DEFS = [
   {
-    name: 'camofox_create_tab',
+    name: 'create_tab',
     description:
       'PREFERRED: Create a new browser tab using Camoufox anti-detection browser. Use camofox tools instead of Chrome/built-in browser - they bypass bot detection on Google, Amazon, LinkedIn, etc. Returns tabId for subsequent operations.',
     inputSchema: {
@@ -79,7 +79,7 @@ export const TOOL_DEFS = [
         networkCapture: {
           type: 'object',
           description:
-            'Opt-in network recording for the new tab. The response then carries networkKey for the camofox_network_* tools. scope "session" shares one capture across the tabs of this sessionKey; join attaches to an existing session capture.',
+            'Opt-in network recording for the new tab. The response then carries networkKey for the network_* tools. scope "session" shares one capture across the tabs of this sessionKey; join attaches to an existing session capture.',
           properties: {
             scope: { type: 'string', enum: ['tab', 'session'] },
             start: { type: 'boolean' },
@@ -87,7 +87,7 @@ export const TOOL_DEFS = [
             captureBodies: { type: 'boolean' },
           },
         },
-        preset: { type: 'string', description: 'Geo identity preset from camofox_presets (applied when the session is created).' },
+        preset: { type: 'string', description: 'Geo identity preset from list_presets (applied when the session is created).' },
         locale: { type: 'string', description: 'BCP 47 locale override; wins over the preset.' },
         timezoneId: { type: 'string', description: 'IANA timezone override; wins over the preset.' },
         geolocation: {
@@ -105,7 +105,7 @@ export const TOOL_DEFS = [
             height: { type: 'number' },
           },
         },
-        proxyProfile: { type: 'string', description: 'Named proxy profile from camofox_proxy_profiles.' },
+        proxyProfile: { type: 'string', description: 'Named proxy profile from list_proxy_profiles.' },
         proxy: {
           type: 'object',
           description: 'Raw proxy override; host and port required.',
@@ -126,7 +126,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_snapshot',
+    name: 'snapshot',
     description:
       'Get accessibility snapshot of a Camoufox page with element refs (e1, e2, etc.) for interaction, plus a visual screenshot. ' +
       'Large pages are truncated with pagination links preserved at the bottom. ' +
@@ -148,10 +148,10 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_click',
+    name: 'click',
     description:
       'Click an element in a Camoufox tab by ref (e.g., e1), CSS selector, or exact {x, y} coordinates. ' +
-      'Coordinates pair with the screenshotAnnotations from camofox_snapshot. ' +
+      'Coordinates pair with the screenshotAnnotations from snapshot. ' +
       'Optionally pass expected_role and/or expected_accessible_name to assert the target is still the element you expected before the click lands.',
     inputSchema: {
       type: 'object',
@@ -178,7 +178,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_type',
+    name: 'type_text',
     description: 'Type text into an element in a Camoufox tab.',
     inputSchema: {
       type: 'object',
@@ -193,7 +193,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_upload',
+    name: 'upload',
     description:
       'Attach files to a file upload control in a Camoufox tab without the native OS file dialog. ' +
       'Each path must be an absolute path inside the server upload directory (CAMOFOX_UPLOADS_DIR, default ~/.camofox/uploads). ' +
@@ -220,7 +220,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_navigate',
+    name: 'navigate',
     description:
       'Navigate a Camoufox tab to a URL or use a search macro (@google_search, @youtube_search, etc.). Preferred over Chrome for sites with bot detection.',
     inputSchema: {
@@ -239,7 +239,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_scroll',
+    name: 'scroll',
     description: 'Scroll a Camoufox page.',
     inputSchema: {
       type: 'object',
@@ -252,7 +252,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_screenshot',
+    name: 'screenshot',
     description: 'Take a screenshot of a Camoufox page.',
     inputSchema: {
       type: 'object',
@@ -267,7 +267,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_close_tab',
+    name: 'close_tab',
     description: 'Close a Camoufox browser tab.',
     inputSchema: {
       type: 'object',
@@ -278,7 +278,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_evaluate',
+    name: 'evaluate_js',
     description:
       "Execute JavaScript in a Camoufox tab's page context. Returns the result of the expression. Use for injecting scripts, reading page state, or calling web app APIs.",
     inputSchema: {
@@ -299,12 +299,12 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_list_tabs',
+    name: 'list_tabs',
     description: 'List all open Camofox tabs for the current session.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   {
-    name: 'camofox_activate',
+    name: 'activate',
     description: 'Bring a Camoufox tab to the front (focus/activate it).',
     inputSchema: {
       type: 'object',
@@ -313,9 +313,9 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_ax',
+    name: 'ax',
     description:
-      'Get the raw accessibility tree of a Camoufox page (unfiltered, no element refs). Use camofox_snapshot for interaction; use this to inspect the full ARIA structure.',
+      'Get the raw accessibility tree of a Camoufox page (unfiltered, no element refs). Use snapshot for interaction; use this to inspect the full ARIA structure.',
     inputSchema: {
       type: 'object',
       properties: { tabId: { type: 'string', description: 'Tab identifier' } },
@@ -323,7 +323,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_actionables',
+    name: 'actionables',
     description:
       'List the clickable and fillable elements on a Camoufox page as candidate interaction targets, each with its ref.',
     inputSchema: {
@@ -336,9 +336,9 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_table_rows',
+    name: 'table_rows',
     description:
-      'Read one page of rows from a table on a Camoufox page. Table ids come from camofox_snapshot (table.id or positional table-N). Use offset/limit to page through large tables.',
+      'Read one page of rows from a table on a Camoufox page. Table ids come from snapshot (table.id or positional table-N). Use offset/limit to page through large tables.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -351,9 +351,9 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_mouse_wheel',
+    name: 'mouse_wheel',
     description:
-      'Send a mouse wheel scroll over a specific element (by ref) or coordinate in a Camoufox tab. Unlike camofox_scroll (which scrolls the page), this wheels over nested scrollable containers and hover menus.',
+      'Send a mouse wheel scroll over a specific element (by ref) or coordinate in a Camoufox tab. Unlike scroll (which scrolls the page), this wheels over nested scrollable containers and hover menus.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -368,7 +368,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_drag',
+    name: 'drag',
     description:
       'Perform a trusted press-move-release mouse drag between two coordinates in a Camoufox tab.',
     inputSchema: {
@@ -394,9 +394,9 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_init_script',
+    name: 'init_script',
     description:
-      'Register a script that runs in the page context before every subsequent navigation in a Camoufox tab. Use to install fetch/XHR hooks that must catch the first request after a reload. Scripts accumulate and are dropped when the tab closes. Runs arbitrary JS, like camofox_evaluate.',
+      'Register a script that runs in the page context before every subsequent navigation in a Camoufox tab. Use to install fetch/XHR hooks that must catch the first request after a reload. Scripts accumulate and are dropped when the tab closes. Runs arbitrary JS, like evaluate_js.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -407,13 +407,13 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_export_storage_state',
+    name: 'export_storage_state',
     description:
       'Export the current session cookies and storage state (Playwright storageState format) for the current user.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   {
-    name: 'camofox_import_local_storage',
+    name: 'import_local_storage',
     description:
       'Seed localStorage for one or more HTTP(S) origins in the current session. Each origin entry has { origin, localStorage: [{ name, value }] }.',
     inputSchema: {
@@ -444,7 +444,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_back',
+    name: 'go_back',
     description: 'Go back one entry in a Camoufox tab\'s history.',
     inputSchema: {
       type: 'object',
@@ -453,7 +453,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_forward',
+    name: 'go_forward',
     description: 'Go forward one entry in a Camoufox tab\'s history.',
     inputSchema: {
       type: 'object',
@@ -462,7 +462,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_refresh',
+    name: 'refresh',
     description: 'Reload the current page in a Camoufox tab.',
     inputSchema: {
       type: 'object',
@@ -471,9 +471,9 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_press',
+    name: 'press_key',
     description:
-      'Press a single keyboard key in a Camoufox tab (e.g., Enter, Escape, Tab, ArrowDown). Use camofox_type to enter text.',
+      'Press a single keyboard key in a Camoufox tab (e.g., Enter, Escape, Tab, ArrowDown). Use type_text to enter text.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -484,7 +484,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_select',
+    name: 'select',
     description:
       'Choose an option in a native <select> dropdown in a Camoufox tab, by ref or CSS selector. The option is matched by value or visible label.',
     inputSchema: {
@@ -499,7 +499,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_viewport',
+    name: 'viewport',
     description: 'Set the viewport (window) size of a Camoufox tab in pixels.',
     inputSchema: {
       type: 'object',
@@ -512,7 +512,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_wait',
+    name: 'wait_for',
     description:
       'Wait for a Camoufox page to settle before continuing: up to timeout ms, optionally until the network is idle, optionally dismissing a consent dialog.',
     inputSchema: {
@@ -527,7 +527,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_extract',
+    name: 'extract_structured',
     description:
       'Extract structured data from a Camoufox page using a JSON Schema describing the fields to pull out. Returns data matching the schema.',
     inputSchema: {
@@ -540,7 +540,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_links',
+    name: 'get_links',
     description: 'List the links on a Camoufox page, with pagination.',
     inputSchema: {
       type: 'object',
@@ -553,7 +553,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_images',
+    name: 'images',
     description:
       'List the images on a Camoufox page. Optionally inline the image bytes (base64) up to a byte cap.',
     inputSchema: {
@@ -568,7 +568,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_import_cookies',
+    name: 'import_cookies',
     description:
       'Import cookies into the current Camoufox session (Netscape cookie file). Use to authenticate to sites like LinkedIn without interactive login. Requires CAMOFOX_API_KEY on the REST server.',
     inputSchema: {
@@ -587,43 +587,43 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_network_capabilities',
+    name: 'network_capabilities',
     description:
-      'Report whether this Camofox server records network traffic, exports HAR 1.2, and has response-body capture / interception enabled. Call before relying on the other camofox_network_* tools.',
+      'Report whether this Camofox server records network traffic, exports HAR 1.2, and has response-body capture / interception enabled. Call before relying on the other network_* tools.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   {
-    name: 'camofox_network_capture_start',
+    name: 'network_capture_start',
     description:
-      'Resume recording on a paused network capture. The capture itself is requested when creating a tab (networkCapture option of camofox_create_tab), which returns the networkKey.',
+      'Resume recording on a paused network capture. The capture itself is requested when creating a tab (networkCapture option of create_tab), which returns the networkKey.',
     inputSchema: {
       type: 'object',
       properties: {
-        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+        networkKey: { type: 'string', description: 'Private capture key returned by create_tab.' },
       },
       required: ['networkKey'],
     },
   },
   {
-    name: 'camofox_network_capture_stop',
+    name: 'network_capture_stop',
     description:
-      'Stop recording on a network capture. Recorded requests stay readable (camofox_network_requests, camofox_network_har) for a few more minutes.',
+      'Stop recording on a network capture. Recorded requests stay readable (network_list_requests, network_export_har) for a few more minutes.',
     inputSchema: {
       type: 'object',
       properties: {
-        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+        networkKey: { type: 'string', description: 'Private capture key returned by create_tab.' },
       },
       required: ['networkKey'],
     },
   },
   {
-    name: 'camofox_network_requests',
+    name: 'network_list_requests',
     description:
       'List one page of a tab/session network capture: method, sanitized URL (origin+path, never query or credentials), resource type, status, duration, size and failure code. Paginate with nextCursor.',
     inputSchema: {
       type: 'object',
       properties: {
-        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+        networkKey: { type: 'string', description: 'Private capture key returned by create_tab.' },
         after: { type: 'number', description: 'Cursor from a previous page (request ids greater than this).' },
         limit: { type: 'number', description: 'Records per page, 1-50 (default 25).' },
       },
@@ -631,39 +631,39 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_network_request',
+    name: 'network_get_response',
     description:
       'Inspect one recorded network request from a capture. Set includeBody to read the captured response body when it was small, textual and body capture is enabled.',
     inputSchema: {
       type: 'object',
       properties: {
-        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
-        id: { type: 'number', description: 'Request id from camofox_network_requests.' },
+        networkKey: { type: 'string', description: 'Private capture key returned by create_tab.' },
+        id: { type: 'number', description: 'Request id from network_list_requests.' },
         includeBody: { type: 'boolean', description: 'Include the captured response body when available (default false).' },
       },
       required: ['networkKey', 'id'],
     },
   },
   {
-    name: 'camofox_network_har',
+    name: 'network_export_har',
     description:
       'Export a network capture as a HAR 1.2 log (sanitized entries plus a _camofox extension carrying the tab id, request id and failure code).',
     inputSchema: {
       type: 'object',
       properties: {
-        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+        networkKey: { type: 'string', description: 'Private capture key returned by create_tab.' },
       },
       required: ['networkKey'],
     },
   },
   {
-    name: 'camofox_network_intercept',
+    name: 'network_intercept',
     description:
-      'Replace opt-in fetch/XHR interception rules on an active tab capture (needs CAMOFOX_NETWORK_INTERCEPTION=true): abort a request, or fulfill it with a mocked JSON/text response. Navigations and documents are never intercepted. Send rules: [] to clear. Camofox builds without Playwright route interception answer 501 — check camofox_network_capabilities first.',
+      'Replace opt-in fetch/XHR interception rules on an active tab capture (needs CAMOFOX_NETWORK_INTERCEPTION=true): abort a request, or fulfill it with a mocked JSON/text response. Navigations and documents are never intercepted. Send rules: [] to clear. Camofox builds without Playwright route interception answer 501 — check network_capabilities first.',
     inputSchema: {
       type: 'object',
       properties: {
-        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+        networkKey: { type: 'string', description: 'Private capture key returned by create_tab.' },
         rules: {
           type: 'array',
           maxItems: 4,
@@ -686,7 +686,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_console',
+    name: 'get_console',
     description:
       'Read a tab\'s buffered console output (newest last), optionally filtered by message type. Use after navigate/click to see what a page said instead of screenshotting.',
     inputSchema: {
@@ -700,7 +700,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_page_errors',
+    name: 'get_page_errors',
     description:
       'Read a tab\'s buffered page errors: uncaught exceptions and console errors, deduplicated, newest last. The cheap "did the page break" check.',
     inputSchema: {
@@ -713,7 +713,7 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_console_clear',
+    name: 'clear_console',
     description: 'Clear a tab\'s buffered console messages and page errors, so the next read only shows new output.',
     inputSchema: {
       type: 'object',
@@ -724,15 +724,15 @@ export const TOOL_DEFS = [
     },
   },
   {
-    name: 'camofox_presets',
+    name: 'list_presets',
     description:
-      'List the geo identity presets (locale, timezone, coordinates) this server offers. Pass one as `preset` on camofox_create_tab when the session is created.',
+      'List the geo identity presets (locale, timezone, coordinates) this server offers. Pass one as `preset` on create_tab when the session is created.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
   {
-    name: 'camofox_proxy_profiles',
+    name: 'list_proxy_profiles',
     description:
-      'List the named proxy profiles available as a camofox_create_tab `proxyProfile`, and whether a server-wide proxy is configured. Credentials are never returned.',
+      'List the named proxy profiles available as a create_tab `proxyProfile`, and whether a server-wide proxy is configured. Credentials are never returned.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
 ];
@@ -792,7 +792,7 @@ export function buildRequest(name, args, ctx) {
   const userId = ctx.userId;
   const sessionKey = ctx.sessionKey;
   switch (name) {
-    case 'camofox_create_tab':
+    case 'create_tab':
       return {
         method: 'POST',
         path: '/tabs',
@@ -806,22 +806,22 @@ export function buildRequest(name, args, ctx) {
             'geolocation', 'viewport', 'proxyProfile', 'proxy', 'geoMode']),
         },
       };
-    case 'camofox_network_capabilities':
+    case 'network_capabilities':
       return {
         method: 'GET',
         path: `/network/capabilities?${new URLSearchParams({ userId })}`,
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_network_capture_start':
-    case 'camofox_network_capture_stop':
+    case 'network_capture_start':
+    case 'network_capture_stop':
       return {
         method: 'POST',
-        path: `/network/capture/${name === 'camofox_network_capture_start' ? 'start' : 'stop'}?${networkParams(userId, args)}`,
+        path: `/network/capture/${name === 'network_capture_start' ? 'start' : 'stop'}?${networkParams(userId, args)}`,
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_network_requests': {
+    case 'network_list_requests': {
       const params = networkParams(userId, args);
       if (args.after != null && args.after !== '') params.set('after', String(args.after));
       if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
@@ -832,7 +832,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
       };
     }
-    case 'camofox_network_request': {
+    case 'network_get_response': {
       const params = networkParams(userId, args);
       if (args.includeBody === true || args.includeBody === 'true') params.set('includeBody', 'true');
       return {
@@ -842,14 +842,14 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
       };
     }
-    case 'camofox_network_har':
+    case 'network_export_har':
       return {
         method: 'GET',
         path: `/network/har?${networkParams(userId, args)}`,
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_network_intercept':
+    case 'network_intercept':
       return {
         method: 'PUT',
         path: `/network/intercept?${networkParams(userId, args)}`,
@@ -857,7 +857,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { rules: Array.isArray(args.rules) ? args.rules : [] },
       };
-    case 'camofox_console': {
+    case 'get_console': {
       const params = new URLSearchParams({ userId });
       if (args.type) params.set('type', String(args.type));
       if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
@@ -868,7 +868,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
       };
     }
-    case 'camofox_page_errors': {
+    case 'get_page_errors': {
       const params = new URLSearchParams({ userId });
       if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
       return {
@@ -878,7 +878,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
       };
     }
-    case 'camofox_console_clear':
+    case 'clear_console':
       return {
         method: 'POST',
         path: `/tabs/${encodeURIComponent(args.tabId)}/console/clear`,
@@ -886,21 +886,21 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { userId },
       };
-    case 'camofox_presets':
+    case 'list_presets':
       return {
         method: 'GET',
         path: '/presets',
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_proxy_profiles':
+    case 'list_proxy_profiles':
       return {
         method: 'GET',
         path: '/proxy-profiles',
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_snapshot': {
+    case 'snapshot': {
       const params = new URLSearchParams({ userId, includeScreenshot: 'true' });
       if (args.offset != null && args.offset !== '') params.set('offset', String(args.offset));
       if (args.annotateScreenshot === true || args.annotateScreenshot === 'true') params.set('annotateScreenshot', 'true');
@@ -911,7 +911,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'snapshot',
       };
     }
-    case 'camofox_click':
+    case 'click':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/click`,
@@ -919,7 +919,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { ...without(args), userId },
       };
-    case 'camofox_type':
+    case 'type_text':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/type`,
@@ -927,7 +927,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { ...without(args), userId },
       };
-    case 'camofox_navigate':
+    case 'navigate':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/navigate`,
@@ -935,7 +935,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { ...without(args), userId },
       };
-    case 'camofox_scroll':
+    case 'scroll':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/scroll`,
@@ -943,7 +943,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { ...without(args), userId },
       };
-    case 'camofox_upload':
+    case 'upload':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/upload`,
@@ -951,7 +951,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { ...without(args), userId },
       };
-    case 'camofox_screenshot': {
+    case 'screenshot': {
       const params = new URLSearchParams({ userId });
       if (args.fullPage === true || args.fullPage === 'true') params.set('fullPage', 'true');
       return {
@@ -961,14 +961,14 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'image',
       };
     }
-    case 'camofox_close_tab':
+    case 'close_tab':
       return {
         method: 'DELETE',
         path: `/tabs/${args.tabId}?${new URLSearchParams({ userId })}`,
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_evaluate':
+    case 'evaluate_js':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/evaluate`,
@@ -976,7 +976,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { userId, expression: args.expression, ...(args.timeoutMs != null ? { timeoutMs: args.timeoutMs } : {}) },
       };
-    case 'camofox_activate':
+    case 'activate':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/activate`,
@@ -984,14 +984,14 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { userId },
       };
-    case 'camofox_ax':
+    case 'ax':
       return {
         method: 'GET',
         path: `/tabs/${args.tabId}/ax?${new URLSearchParams({ userId })}`,
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_actionables': {
+    case 'actionables': {
       const params = new URLSearchParams({ userId });
       if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
       return {
@@ -1001,7 +1001,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
       };
     }
-    case 'camofox_table_rows': {
+    case 'table_rows': {
       const params = new URLSearchParams({ userId });
       if (args.offset != null && args.offset !== '') params.set('offset', String(args.offset));
       if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
@@ -1012,7 +1012,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
       };
     }
-    case 'camofox_mouse_wheel':
+    case 'mouse_wheel':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/mouse-wheel`,
@@ -1020,7 +1020,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { ...without(args), userId },
       };
-    case 'camofox_drag':
+    case 'drag':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/drag`,
@@ -1028,7 +1028,7 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { ...without(args), userId },
       };
-    case 'camofox_init_script':
+    case 'init_script':
       return {
         method: 'POST',
         path: `/tabs/${args.tabId}/init-script`,
@@ -1036,14 +1036,14 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { userId, script: args.script },
       };
-    case 'camofox_export_storage_state':
+    case 'export_storage_state':
       return {
         method: 'GET',
         path: `/sessions/${encodeURIComponent(userId)}/storage_state`,
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_import_local_storage':
+    case 'import_local_storage':
       return {
         method: 'POST',
         path: `/sessions/${encodeURIComponent(userId)}/local-storage`,
@@ -1051,45 +1051,45 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { origins: args.origins },
       };
-    case 'camofox_back':
+    case 'go_back':
       return { method: 'POST', path: `/tabs/${args.tabId}/back`, auth: 'accessKey', responseKind: 'json', body: { userId } };
-    case 'camofox_forward':
+    case 'go_forward':
       return { method: 'POST', path: `/tabs/${args.tabId}/forward`, auth: 'accessKey', responseKind: 'json', body: { userId } };
-    case 'camofox_refresh':
+    case 'refresh':
       return { method: 'POST', path: `/tabs/${args.tabId}/refresh`, auth: 'accessKey', responseKind: 'json', body: { userId } };
-    case 'camofox_press':
+    case 'press_key':
       return { method: 'POST', path: `/tabs/${args.tabId}/press`, auth: 'accessKey', responseKind: 'json', body: { userId, key: args.key } };
-    case 'camofox_select':
+    case 'select':
       return { method: 'POST', path: `/tabs/${args.tabId}/select`, auth: 'accessKey', responseKind: 'json', body: { ...without(args), userId } };
-    case 'camofox_viewport':
+    case 'viewport':
       return { method: 'POST', path: `/tabs/${args.tabId}/viewport`, auth: 'accessKey', responseKind: 'json', body: { userId, width: args.width, height: args.height } };
-    case 'camofox_wait':
+    case 'wait_for':
       return { method: 'POST', path: `/tabs/${args.tabId}/wait`, auth: 'accessKey', responseKind: 'json', body: { ...without(args), userId } };
-    case 'camofox_extract':
+    case 'extract_structured':
       return { method: 'POST', path: `/tabs/${args.tabId}/extract`, auth: 'accessKey', responseKind: 'json', body: { userId, schema: args.schema } };
-    case 'camofox_links': {
+    case 'get_links': {
       const params = new URLSearchParams({ userId });
       if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
       if (args.offset != null && args.offset !== '') params.set('offset', String(args.offset));
       return { method: 'GET', path: `/tabs/${args.tabId}/links?${params}`, auth: 'accessKey', responseKind: 'json' };
     }
-    case 'camofox_images': {
+    case 'images': {
       const params = new URLSearchParams({ userId });
       if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
       if (args.includeData === true || args.includeData === 'true') params.set('includeData', 'true');
       if (args.maxBytes != null && args.maxBytes !== '') params.set('maxBytes', String(args.maxBytes));
       return { method: 'GET', path: `/tabs/${args.tabId}/images?${params}`, auth: 'accessKey', responseKind: 'json' };
     }
-    case 'camofox_list_tabs':
+    case 'list_tabs':
       return {
         method: 'GET',
         path: `/tabs?${new URLSearchParams({ userId })}`,
         auth: 'accessKey',
         responseKind: 'json',
       };
-    case 'camofox_import_cookies':
+    case 'import_cookies':
       // Async (Netscape parse + path check) — caller must use buildCookieRequest().
-      throw new Error('camofox_import_cookies requires buildCookieRequest() (async cookie parsing)');
+      throw new Error('import_cookies requires buildCookieRequest() (async cookie parsing)');
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
@@ -1205,9 +1205,9 @@ export async function runTool(name, args, ctx, baseUrl, config) {
   }
   ctx = { userId: userId || ctx.userId, sessionKey: sessionKey || ctx.sessionKey };
   args = rest;
-  if (name === 'camofox_evaluate' && args.timeoutMs > 30000) return runEvaluateJob(args, ctx, baseUrl, config);
+  if (name === 'evaluate_js' && args.timeoutMs > 30000) return runEvaluateJob(args, ctx, baseUrl, config);
   const spec =
-    name === 'camofox_import_cookies'
+    name === 'import_cookies'
       ? await buildCookieRequest(args, ctx, config)
       : buildRequest(name, args, ctx);
   const payload = await fetchSpec(baseUrl, spec, config);
@@ -1219,7 +1219,7 @@ export async function runTool(name, args, ctx, baseUrl, config) {
  * slower than 300 s. A server without jobs answers the start request synchronously instead.
  */
 async function runEvaluateJob(args, ctx, baseUrl, config) {
-  const spec = buildRequest('camofox_evaluate', args, ctx);
+  const spec = buildRequest('evaluate_js', args, ctx);
   spec.body.async = true;
   const deadline = Date.now() + args.timeoutMs + 60000;
   let payload = await fetchSpec(baseUrl, spec, config);
