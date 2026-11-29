@@ -8,7 +8,7 @@
         "better-sqlite3": "13.0.3",
         "camoufox-js": "0.13.0",
         "express": "^5.3.0",
-        "playwright-core": "^1.64.1",
+        "playwright-core": "1.64.1",
         "prom-client": "^15.1.3",
         "swagger-jsdoc": "^6.3.0",
       },
@@ -40,7 +40,7 @@
     "deepmerge": "4.1.2",
     "fast-uri": "3.1.9",
     "glob": "14.0.4",
-    "hono": "4.13.13",
+    "hono": "4.13.23",
     "ip-address": "10.7.4",
     "minimatch": "11.0.5",
     "proxy-addr": "2.0.8",
@@ -547,7 +547,7 @@
 
     "header-generator": ["header-generator@2.1.89", "", { "dependencies": { "browserslist": "^4.28.8", "generative-bayesian-network": "2.1.89", "ow": "^0.28.1", "tslib": "^2.4.0" } }, "sha512-FQL09ESlBWbHpG1lC0l3Au0uXHkje7d2z65o3lhbK1nR4bqIayAa0UT+i32hsXFZbE4vu8J4DMqPDm/MGCrpvg=="],
 
-    "hono": ["hono@4.13.13", "", {}, "sha512-CQ46U0ZkAGmbT/4UxdzzGJpacP2IeKgY4a5/tOI9AABbpOMfK739wfDXmv1usCk+3RkKj1hQy4/fjhiwa2xlrA=="],
+    "hono": ["hono@4.13.23", "", {}, "sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg=="],
 
     "html-escaper": ["html-escaper@2.0.2", "", {}, "sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg=="],
 
