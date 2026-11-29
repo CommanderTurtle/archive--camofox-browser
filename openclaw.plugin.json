@@ -146,7 +146,19 @@
       "camofox_extract",
       "camofox_links",
       "camofox_images",
-      "camofox_import_cookies"
+      "camofox_import_cookies",
+      "camofox_network_capabilities",
+      "camofox_network_capture_start",
+      "camofox_network_capture_stop",
+      "camofox_network_requests",
+      "camofox_network_request",
+      "camofox_network_har",
+      "camofox_network_intercept",
+      "camofox_console",
+      "camofox_page_errors",
+      "camofox_console_clear",
+      "camofox_presets",
+      "camofox_proxy_profiles"
     ]
   }
 }

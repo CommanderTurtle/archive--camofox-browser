@@ -64,7 +64,7 @@ const SEARCH_MACROS = [
 ];
 
 /**
- * The 31 tools, identical schema for both hosts. Edit here and both update.
+ * The 43 tools, identical schema for both hosts. Edit here and both update.
  * @type {ToolDef[]}
  */
 export const TOOL_DEFS = [
@@ -76,6 +76,51 @@ export const TOOL_DEFS = [
       type: 'object',
       properties: {
         url: { type: 'string', description: 'Initial URL to navigate to' },
+        networkCapture: {
+          type: 'object',
+          description:
+            'Opt-in network recording for the new tab. The response then carries networkKey for the camofox_network_* tools. scope "session" shares one capture across the tabs of this sessionKey; join attaches to an existing session capture.',
+          properties: {
+            scope: { type: 'string', enum: ['tab', 'session'] },
+            start: { type: 'boolean' },
+            join: { type: 'boolean' },
+            captureBodies: { type: 'boolean' },
+          },
+        },
+        preset: { type: 'string', description: 'Geo identity preset from camofox_presets (applied when the session is created).' },
+        locale: { type: 'string', description: 'BCP 47 locale override; wins over the preset.' },
+        timezoneId: { type: 'string', description: 'IANA timezone override; wins over the preset.' },
+        geolocation: {
+          type: 'object',
+          description: 'Real geolocation to report.',
+          properties: {
+            latitude: { type: 'number' },
+            longitude: { type: 'number' },
+          },
+        },
+        viewport: {
+          type: 'object',
+          properties: {
+            width: { type: 'number' },
+            height: { type: 'number' },
+          },
+        },
+        proxyProfile: { type: 'string', description: 'Named proxy profile from camofox_proxy_profiles.' },
+        proxy: {
+          type: 'object',
+          description: 'Raw proxy override; host and port required.',
+          properties: {
+            host: { type: 'string' },
+            port: { type: 'string' },
+            username: { type: 'string' },
+            password: { type: 'string' },
+          },
+        },
+        geoMode: {
+          type: 'string',
+          enum: ['explicit-wins', 'proxy-locked'],
+          description: 'Hybrid geo/proxy mode: explicit-wins (default) keeps explicit locale/timezone/geolocation above proxy-profile defaults; proxy-locked takes them from the proxy profile.',
+        },
       },
       required: ['url'],
     },
@@ -541,6 +586,155 @@ export const TOOL_DEFS = [
       required: ['cookiesPath'],
     },
   },
+  {
+    name: 'camofox_network_capabilities',
+    description:
+      'Report whether this Camofox server records network traffic, exports HAR 1.2, and has response-body capture / interception enabled. Call before relying on the other camofox_network_* tools.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'camofox_network_capture_start',
+    description:
+      'Resume recording on a paused network capture. The capture itself is requested when creating a tab (networkCapture option of camofox_create_tab), which returns the networkKey.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+      },
+      required: ['networkKey'],
+    },
+  },
+  {
+    name: 'camofox_network_capture_stop',
+    description:
+      'Stop recording on a network capture. Recorded requests stay readable (camofox_network_requests, camofox_network_har) for a few more minutes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+      },
+      required: ['networkKey'],
+    },
+  },
+  {
+    name: 'camofox_network_requests',
+    description:
+      'List one page of a tab/session network capture: method, sanitized URL (origin+path, never query or credentials), resource type, status, duration, size and failure code. Paginate with nextCursor.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+        after: { type: 'number', description: 'Cursor from a previous page (request ids greater than this).' },
+        limit: { type: 'number', description: 'Records per page, 1-50 (default 25).' },
+      },
+      required: ['networkKey'],
+    },
+  },
+  {
+    name: 'camofox_network_request',
+    description:
+      'Inspect one recorded network request from a capture. Set includeBody to read the captured response body when it was small, textual and body capture is enabled.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+        id: { type: 'number', description: 'Request id from camofox_network_requests.' },
+        includeBody: { type: 'boolean', description: 'Include the captured response body when available (default false).' },
+      },
+      required: ['networkKey', 'id'],
+    },
+  },
+  {
+    name: 'camofox_network_har',
+    description:
+      'Export a network capture as a HAR 1.2 log (sanitized entries plus a _camofox extension carrying the tab id, request id and failure code).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+      },
+      required: ['networkKey'],
+    },
+  },
+  {
+    name: 'camofox_network_intercept',
+    description:
+      'Replace opt-in fetch/XHR interception rules on an active tab capture (needs CAMOFOX_NETWORK_INTERCEPTION=true): abort a request, or fulfill it with a mocked JSON/text response. Navigations and documents are never intercepted. Send rules: [] to clear. Camofox builds without Playwright route interception answer 501 — check camofox_network_capabilities first.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        networkKey: { type: 'string', description: 'Private capture key returned by camofox_create_tab.' },
+        rules: {
+          type: 'array',
+          maxItems: 4,
+          description: 'Up to four exact method+URL rules.',
+          items: {
+            type: 'object',
+            properties: {
+              url: { type: 'string', description: 'Absolute http(s) URL, no credentials or fragment.' },
+              method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+              action: { type: 'string', enum: ['abort', 'fulfill'] },
+              body: { type: 'string', description: 'Mock body for action=fulfill (max 16 KB).' },
+              status: { type: 'number', description: 'Mock status for action=fulfill.' },
+              contentType: { type: 'string', enum: ['application/json', 'text/plain'] },
+            },
+            required: ['url', 'method', 'action'],
+          },
+        },
+      },
+      required: ['networkKey', 'rules'],
+    },
+  },
+  {
+    name: 'camofox_console',
+    description:
+      'Read a tab\'s buffered console output (newest last), optionally filtered by message type. Use after navigate/click to see what a page said instead of screenshotting.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string', description: 'Tab identifier' },
+        type: { type: 'string', description: 'Filter by console type, e.g. "error", "warning", "log".' },
+        limit: { type: 'number', description: 'Most recent N messages (default 100).' },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
+    name: 'camofox_page_errors',
+    description:
+      'Read a tab\'s buffered page errors: uncaught exceptions and console errors, deduplicated, newest last. The cheap "did the page break" check.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string', description: 'Tab identifier' },
+        limit: { type: 'number', description: 'Most recent N errors (default 100).' },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
+    name: 'camofox_console_clear',
+    description: 'Clear a tab\'s buffered console messages and page errors, so the next read only shows new output.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string', description: 'Tab identifier' },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
+    name: 'camofox_presets',
+    description:
+      'List the geo identity presets (locale, timezone, coordinates) this server offers. Pass one as `preset` on camofox_create_tab when the session is created.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'camofox_proxy_profiles',
+    description:
+      'List the named proxy profiles available as a camofox_create_tab `proxyProfile`, and whether a server-wide proxy is configured. Credentials are never returned.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+  },
 ];
 
 // Optional per-call profile, so one host can reach tabs opened under another userId.
@@ -568,6 +762,22 @@ function without(args, dropKey = 'tabId') {
   return rest;
 }
 
+/** Copy only the present optional fields of a tool call into a REST body. */
+function optionalTabFields(args, keys) {
+  const out = {};
+  for (const key of keys) {
+    if (args[key] !== undefined) out[key] = args[key];
+  }
+  return out;
+}
+
+/** userId + the private network capture key, the auth pair every /network route needs. */
+function networkParams(userId, args) {
+  const params = new URLSearchParams({ userId });
+  if (args.networkKey) params.set('networkKey', String(args.networkKey));
+  return params;
+}
+
 /**
  * Build a REST request spec for a tool. Pure / synchronous — except cookie
  * import, which needs async file parsing; use buildCookieRequest() for that.
@@ -588,7 +798,107 @@ export function buildRequest(name, args, ctx) {
         path: '/tabs',
         auth: 'accessKey',
         responseKind: 'json',
-        body: { url: args.url, userId, sessionKey },
+        body: {
+          url: args.url,
+          userId,
+          sessionKey,
+          ...optionalTabFields(args, ['networkCapture', 'preset', 'locale', 'timezoneId',
+            'geolocation', 'viewport', 'proxyProfile', 'proxy', 'geoMode']),
+        },
+      };
+    case 'camofox_network_capabilities':
+      return {
+        method: 'GET',
+        path: `/network/capabilities?${new URLSearchParams({ userId })}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    case 'camofox_network_capture_start':
+    case 'camofox_network_capture_stop':
+      return {
+        method: 'POST',
+        path: `/network/capture/${name === 'camofox_network_capture_start' ? 'start' : 'stop'}?${networkParams(userId, args)}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    case 'camofox_network_requests': {
+      const params = networkParams(userId, args);
+      if (args.after != null && args.after !== '') params.set('after', String(args.after));
+      if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
+      return {
+        method: 'GET',
+        path: `/network/requests?${params}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    }
+    case 'camofox_network_request': {
+      const params = networkParams(userId, args);
+      if (args.includeBody === true || args.includeBody === 'true') params.set('includeBody', 'true');
+      return {
+        method: 'GET',
+        path: `/network/requests/${encodeURIComponent(args.id)}?${params}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    }
+    case 'camofox_network_har':
+      return {
+        method: 'GET',
+        path: `/network/har?${networkParams(userId, args)}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    case 'camofox_network_intercept':
+      return {
+        method: 'PUT',
+        path: `/network/intercept?${networkParams(userId, args)}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { rules: Array.isArray(args.rules) ? args.rules : [] },
+      };
+    case 'camofox_console': {
+      const params = new URLSearchParams({ userId });
+      if (args.type) params.set('type', String(args.type));
+      if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
+      return {
+        method: 'GET',
+        path: `/tabs/${encodeURIComponent(args.tabId)}/console?${params}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    }
+    case 'camofox_page_errors': {
+      const params = new URLSearchParams({ userId });
+      if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
+      return {
+        method: 'GET',
+        path: `/tabs/${encodeURIComponent(args.tabId)}/errors?${params}`,
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    }
+    case 'camofox_console_clear':
+      return {
+        method: 'POST',
+        path: `/tabs/${encodeURIComponent(args.tabId)}/console/clear`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId },
+      };
+    case 'camofox_presets':
+      return {
+        method: 'GET',
+        path: '/presets',
+        auth: 'accessKey',
+        responseKind: 'json',
+      };
+    case 'camofox_proxy_profiles':
+      return {
+        method: 'GET',
+        path: '/proxy-profiles',
+        auth: 'accessKey',
+        responseKind: 'json',
       };
     case 'camofox_snapshot': {
       const params = new URLSearchParams({ userId, includeScreenshot: 'true' });

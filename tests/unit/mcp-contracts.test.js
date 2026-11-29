@@ -88,8 +88,8 @@ afterEach(() => {
 
 // --- Schema sanity ----------------------------------------------------------
 describe('TOOL_DEFS', () => {
-  test('exposes exactly 31 tools', () => {
-    expect(TOOL_DEFS).toHaveLength(31);
+  test('exposes exactly 43 tools', () => {
+    expect(TOOL_DEFS).toHaveLength(43);
   });
 
   test('click accepts coordinates and semantic preconditions', () => {
@@ -132,6 +132,85 @@ describe('TOOL_DEFS', () => {
 });
 
 // --- buildRequest: per-tool REST contract (source of truth assertions) -------
+describe('network capture, console and identity contracts', () => {
+  test('create_tab forwards capture and profile options, userId stays from ctx', () => {
+    const r = buildRequest('camofox_create_tab', {
+      url: 'https://x.com',
+      networkCapture: { scope: 'session' },
+      preset: 'japan',
+      proxyProfile: 'tokyo',
+      geoMode: 'proxy-locked',
+      viewport: { width: 1440, height: 900 },
+      userId: 'ignored',
+      sessionKey: 'ignored',
+    }, CTX);
+    expect(r.method).toBe('POST');
+    expect(r.path).toBe('/tabs');
+    expect(r.body).toMatchObject({
+      url: 'https://x.com',
+      userId: 'u1',
+      sessionKey: 'default',
+      networkCapture: { scope: 'session' },
+      preset: 'japan',
+      proxyProfile: 'tokyo',
+      geoMode: 'proxy-locked',
+      viewport: { width: 1440, height: 900 },
+    });
+    // Options that were not asked for must not appear in the body at all.
+    const minimal = buildRequest('camofox_create_tab', { url: 'https://x.com' }, CTX);
+    expect(Object.keys(minimal.body).sort()).toEqual(['sessionKey', 'url', 'userId']);
+  });
+
+  test('network routes carry userId plus the private capture key', () => {
+    const start = buildRequest('camofox_network_capture_start', { networkKey: 'KEY43' }, CTX);
+    expect(`${start.method} ${start.path.split('?')[0]}`).toBe('POST /network/capture/start');
+    const params = new URL(start.path, BASE).searchParams;
+    expect(params.get('userId')).toBe('u1');
+    expect(params.get('networkKey')).toBe('KEY43');
+
+    for (const [name, method, route] of [
+      ['camofox_network_capabilities', 'GET', '/network/capabilities'],
+      ['camofox_network_capture_stop', 'POST', '/network/capture/stop'],
+      ['camofox_network_requests', 'GET', '/network/requests'],
+      ['camofox_network_har', 'GET', '/network/har'],
+    ]) {
+      const spec = buildRequest(name, { networkKey: 'KEY43' }, CTX);
+      expect(`${spec.method} ${spec.path.split('?')[0]}`).toBe(`${method} ${route}`);
+    }
+  });
+
+  test('request detail puts the id in the path and includeBody in the query', () => {
+    const spec = buildRequest('camofox_network_request', { networkKey: 'KEY43', id: 7, includeBody: true }, CTX);
+    expect(spec.path.split('?')[0]).toBe('/network/requests/7');
+    expect(new URL(spec.path, BASE).searchParams.get('includeBody')).toBe('true');
+  });
+
+  test('intercept sends rules as the JSON body, empty array clears', () => {
+    const rules = [{ url: 'https://x.com/a', method: 'GET', action: 'abort' }];
+    const spec = buildRequest('camofox_network_intercept', { networkKey: 'KEY43', rules }, CTX);
+    expect(spec.method).toBe('PUT');
+    expect(spec.body).toEqual({ rules });
+    expect(buildRequest('camofox_network_intercept', { networkKey: 'KEY43' }, CTX).body).toEqual({ rules: [] });
+  });
+
+  test('console tools address the tab by path and the user by query or body', () => {
+    const read = buildRequest('camofox_console', { tabId: 'T1', type: 'error', limit: 5 }, CTX);
+    expect(`${read.method} ${read.path.split('?')[0]}`).toBe('GET /tabs/T1/console');
+    const params = new URL(read.path, BASE).searchParams;
+    expect(params.get('type')).toBe('error');
+    expect(params.get('limit')).toBe('5');
+    expect(buildRequest('camofox_page_errors', { tabId: 'T1' }, CTX).path.split('?')[0]).toBe('/tabs/T1/errors');
+    const clear = buildRequest('camofox_console_clear', { tabId: 'T1' }, CTX);
+    expect(`${clear.method} ${clear.path}`).toBe('POST /tabs/T1/console/clear');
+    expect(clear.body).toEqual({ userId: 'u1' });
+  });
+
+  test('preset and proxy-profile reads need no arguments', () => {
+    expect(buildRequest('camofox_presets', {}, CTX).path).toBe('/presets');
+    expect(buildRequest('camofox_proxy_profiles', {}, CTX).path).toBe('/proxy-profiles');
+  });
+});
+
 describe('buildRequest', () => {
   test.each([
     ['camofox_create_tab', { url: 'https://x.com' }, { method: 'POST', path: '/tabs', auth: 'accessKey', kind: 'json' }],

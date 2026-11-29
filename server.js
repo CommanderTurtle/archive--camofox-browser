@@ -32,6 +32,9 @@ import {
   readDownloadContent,
   sanitizeFilename,
 } from './lib/downloads.js';
+import { attachConsoleCapture, readConsole, readPageErrors, clearConsole } from './lib/console-capture.js';
+import { createNetworkCaptureService, parseNetworkOptions, NetworkError } from './lib/network-capture.js';
+import { createProfileService, configuredServerProxy, ProfileError } from './lib/geo-profiles.js';
 import { extractPageImages } from './lib/images.js';
 import { extractDeterministic, validateSchema as validateExtractSchema } from './lib/extract.js';
 import {
@@ -83,6 +86,23 @@ const _pkgVersion = (() => { try { return JSON.parse(readFileSync(new URL('./pac
 // --- Sentry error tracking ---
 initSentry({ ...CONFIG, version: _pkgVersion });
 const reporter = createReporter({ ...CONFIG, version: _pkgVersion });
+
+// --- Opt-in network capture, console capture, geo presets and proxy profiles ---
+// (ported from the CamoFox 2.5.0 line). Registries are process-wide; each
+// capture dies with its last page, and `clear()` covers browser restarts, where
+// no page 'close' event ever arrives.
+const networkCaptures = createNetworkCaptureService({
+  maxEntries: CONFIG.networkMaxEntries,
+  activeMs: CONFIG.networkTtlMs,
+  bodyCapture: CONFIG.networkBodyCapture,
+  interception: CONFIG.networkInterception,
+});
+const profileService = createProfileService({
+  presetsFile: CONFIG.presetsFile,
+  proxyProfilesFile: CONFIG.proxyProfilesFile,
+  serverProxy: configuredServerProxy(CONFIG.proxy),
+  log: (level, msg, fields) => log(level, msg, fields),
+});
 function _countTabs() {
   let total = 0;
   for (const session of sessions.values()) {
@@ -1060,6 +1080,9 @@ async function restartBrowser(reason) {
     .reduce((sum, h) => sum + h.consecutiveNavFailures, 0);
   log('error', 'restarting browser', { reason, totalFailures });
   pluginEvents.emit('browser:restart', { reason });
+  // Pages die with the browser, so no 'close' event ever reaches the capture
+  // listeners; drop the registry instead of leaking dead captures.
+  networkCaptures.clear();
   try {
     await closeAllSessions(`browser_restart:${reason}`, { clearDownloads: true, clearLocks: true });
     userNavHealth.clear();
@@ -1175,6 +1198,7 @@ async function _closeBrowserFullyImpl(reason) {
   const b = browser;
   if (!b) return;
   clearBrowserIdleTimer();
+  networkCaptures.clear();
 
   // Capture PID/process snapshot before nulling browser ref.
   const pid = _lastBrowserPid;
@@ -1576,7 +1600,7 @@ async function closeAllSessions(reason, { clearDownloads = true, clearLocks = tr
   }
 }
 
-async function getSession(userId, { trace = false } = {}) {
+async function getSession(userId, { trace = false, profile = null } = {}) {
   const key = normalizeUserId(userId);
   // If a teardown for this user is in flight, wait for it so we never hand back
   // or rebuild on top of a session that is mid-close.
@@ -1601,6 +1625,16 @@ async function getSession(userId, { trace = false } = {}) {
     }
   }
   
+  // One browser context per userId in this fork (the 2.5.0 line pools one per
+  // resolved profile), so a different profile on a live session is a conflict
+  // the caller must resolve by tearing the session down first.
+  if (session && profile && (session.profile?.signature || '') !== profile.signature) {
+    throw Object.assign(
+      new Error('Session already exists with a different proxy/geo profile. DELETE /sessions/:userId first to switch.'),
+      { statusCode: 409, code: 'session_profile_conflict' },
+    );
+  }
+
   if (!session) {
     session = await coalesceInflight(sessionCreations, key, async () => {
       // A teardown may have started between the check above and here; wait it
@@ -1650,6 +1684,14 @@ async function getSession(userId, { trace = false } = {}) {
         contextOptions.proxy = normalizePlaywrightProxy(sessionProxy);
         log('info', 'session proxy assigned', { userId: key, proxy: sessionProxy.server });
       }
+      // An explicit profile proxy (named profile or raw override) outranks the
+      // rotating pool; a profile that only carries geo settings leaves the
+      // pool's proxy alone. server-default is already covered by the pool.
+      if (profile) {
+        Object.assign(contextOptions, profileService.contextOptionsFor(profile, {
+          applyServerDefaultProxy: !proxyPool,
+        }));
+      }
       await pluginEvents.emitAsync('session:creating', { userId: key, contextOptions });
       const context = await b.newContext(contextOptions);
 
@@ -1666,7 +1708,7 @@ async function getSession(userId, { trace = false } = {}) {
         }
       }
 
-      const created = { context, tabGroups: new Map(), pageLeases: new Set(), lastAccess: Date.now(), proxySessionId: sessionProxy?.sessionId || null, tracePath };
+      const created = { context, tabGroups: new Map(), pageLeases: new Set(), lastAccess: Date.now(), proxySessionId: sessionProxy?.sessionId || null, tracePath, profile: profile || null };
       sessions.set(key, created);
       await pluginEvents.emitAsync('session:created', { userId: key, context });
       log('info', 'session created', {
@@ -1674,6 +1716,12 @@ async function getSession(userId, { trace = false } = {}) {
         proxyMode: proxyPool?.mode || null,
         proxyServer: sessionProxy?.server || browserLaunchProxy?.server || null,
         proxySession: sessionProxy?.sessionId || browserLaunchProxy?.sessionId || null,
+        geoMode: profile?.geoMode || null,
+        profileLocale: profile?.locale || null,
+        profileTimezone: profile?.timezoneId || null,
+        profileGeolocation: profile?.geolocation ? `${profile.geolocation.latitude},${profile.geolocation.longitude}` : null,
+        profileProxySource: profile?.proxy?.source || null,
+        profileSignature: profile?.signature || null,
       });
       return created;
     });
@@ -2126,8 +2174,11 @@ function createTabState(page) {
     pressureObservedToolCalls: 0,
     crashed: false,
     lastMainFrameResponse: null,
+    consoleMessages: [],
+    pageErrors: [],
   };
   page?.on?.('crash', () => { tabState.crashed = true; });
+  attachConsoleCapture(tabState, { bufferSize: CONFIG.consoleBufferSize });
   // A page that closes itself (popup window.close(), site-initiated close)
   // deregisters its own tab so GET /tabs stops advertising a dead tabId.
   page?.on?.('close', () => { deregisterClosedTab(tabState, page); });
@@ -3510,6 +3561,68 @@ app.post('/pressure/cleanup', async (req, res) => {
  *               trace:
  *                 type: boolean
  *                 description: Enable Playwright tracing for this session (screenshots, DOM snapshots, network). Must be set on first tab creation; cannot be added to an existing session.
+ *               networkCapture:
+ *                 type: object
+ *                 description: >-
+ *                   Opt-in network recording for this tab. The response then carries a
+ *                   private `networkKey` for the /network/* routes, which authenticate with
+ *                   the X-Camofox-Network-Key header. `scope: "session"` shares one capture
+ *                   across the tabs of this sessionKey; `join: true` attaches this tab to an
+ *                   existing session capture and requires that key in the header.
+ *                   `captureBodies` requires CAMOFOX_NETWORK_BODY_CAPTURE=true.
+ *                 properties:
+ *                   scope:
+ *                     type: string
+ *                     enum: ["tab", "session"]
+ *                     default: "tab"
+ *                   start:
+ *                     type: boolean
+ *                     default: true
+ *                   join:
+ *                     type: boolean
+ *                     default: false
+ *                   captureBodies:
+ *                     type: boolean
+ *                     default: false
+ *               preset:
+ *                 type: string
+ *                 description: Named geo identity preset from GET /presets. Applied when this call creates the session.
+ *               locale:
+ *                 type: string
+ *                 description: BCP 47 locale override; wins over the named preset.
+ *               timezoneId:
+ *                 type: string
+ *                 description: IANA timezone override; wins over the named preset.
+ *               geolocation:
+ *                 type: object
+ *                 description: Real geolocation to report; wins over the named preset or proxy profile.
+ *                 properties:
+ *                   latitude: { type: number, minimum: -90, maximum: 90 }
+ *                   longitude: { type: number, minimum: -180, maximum: 180 }
+ *               viewport:
+ *                 type: object
+ *                 properties:
+ *                   width: { type: integer, minimum: 320, maximum: 3840 }
+ *                   height: { type: integer, minimum: 240, maximum: 2160 }
+ *               proxyProfile:
+ *                 type: string
+ *                 description: Named proxy profile from GET /proxy-profiles (CAMOFOX_PROXY_PROFILES_FILE).
+ *               proxy:
+ *                 type: object
+ *                 description: Raw proxy override; host and port are required.
+ *                 properties:
+ *                   host: { type: string }
+ *                   port: { type: string }
+ *                   username: { type: string }
+ *                   password: { type: string }
+ *               geoMode:
+ *                 type: string
+ *                 enum: ["explicit-wins", "proxy-locked"]
+ *                 default: "explicit-wins"
+ *                 description: >-
+ *                   Hybrid geo/proxy mode. "explicit-wins" keeps explicit locale, timezone and
+ *                   geolocation above proxy-profile defaults; "proxy-locked" takes all three from
+ *                   the proxy profile and rejects explicit overrides.
  *     responses:
  *       200:
  *         description: Tab created.
@@ -3529,6 +3642,9 @@ app.post('/pressure/cleanup', async (req, res) => {
  *                 navigationOk:
  *                   type: boolean
  *                   description: False when the optional initial document navigation returned HTTP 400 or higher.
+ *                 networkKey:
+ *                   type: string
+ *                   description: Present when `networkCapture` was requested. Private, expiring capture key; send it as X-Camofox-Network-Key to the /network/* routes.
  *       400:
  *         description: Missing required fields.
  *         content:
@@ -3542,7 +3658,7 @@ app.post('/pressure/cleanup', async (req, res) => {
  *             schema:
  *               $ref: '#/components/schemas/Error'
  *       409:
- *         description: Cannot enable tracing on an existing session.
+ *         description: Cannot enable tracing on an existing session, or the session is live under a different proxy/geo profile (DELETE /sessions/:userId first).
  *         content:
  *           application/json:
  *             schema:
@@ -3569,19 +3685,42 @@ app.post('/tabs', async (req, res) => {
   // completed after abandonment attempts its own cleanup.
   let createdTabId = null;
   let abandoned = false;
+  let networkKey = null;
+  let rollbackNetworkCapture = null;
   const discardCreatedTab = async () => {
+    rollbackNetworkCapture?.();
+    rollbackNetworkCapture = null;
     if (!createdTabId) return;
     const session = sessions.get(normalizeUserId(req.body.userId));
     if (session) await destroyTimedOutTab(session, createdTabId, 'tab_create_failed', req.body.userId);
     createdTabId = null;
   };
   try {
-    const { userId, sessionKey, listItemId, url, trace } = req.body;
+    const { userId, sessionKey, listItemId, url, trace, networkCapture, preset, locale, timezoneId,
+      geolocation, viewport, proxyProfile, proxy, geoMode } = req.body;
     // Accept both sessionKey (preferred) and listItemId (legacy) for backward compatibility
     const resolvedSessionKey = sessionKey || listItemId;
     if (!userId || !resolvedSessionKey) {
       return res.status(400).json({ error: 'userId and sessionKey required' });
     }
+
+    // Opt-in network capture (2.5.0 line contract): a create returns the private
+    // capture key; joining an existing session capture supplies it back through
+    // X-Camofox-Network-Key.
+    const networkOptions = parseNetworkOptions(networkCapture, normalizeUserId(userId), CONFIG.networkBodyCapture);
+    const joinNetworkKey = networkOptions?.join ? req.get('X-Camofox-Network-Key') : undefined;
+    // Resolved proxy/geo profile for this user's browser context; null when the
+    // request asks for nothing, so existing sessions are untouched.
+    const sessionProfile = profileService.resolveSessionProfile({
+      ...(preset !== undefined ? { preset } : {}),
+      ...(locale !== undefined ? { locale } : {}),
+      ...(timezoneId !== undefined ? { timezoneId } : {}),
+      ...(geolocation !== undefined ? { geolocation } : {}),
+      ...(viewport !== undefined ? { viewport } : {}),
+      ...(proxyProfile !== undefined ? { proxyProfile } : {}),
+      ...(proxy !== undefined ? { proxy } : {}),
+      ...(geoMode !== undefined ? { geoMode } : {}),
+    });
 
     // Session overflow redirect (Fly.io only) — if this machine is above its
     // fair share of sessions and the user doesn't already have one here,
@@ -3614,7 +3753,7 @@ app.post('/tabs', async (req, res) => {
           { statusCode: 409 },
         );
       }
-      let session = await getSession(userId, { trace: !!trace });
+      let session = await getSession(userId, { trace: !!trace, profile: sessionProfile });
       
       let totalTabs = 0;
       for (const group of session.tabGroups.values()) totalTabs += group.size;
@@ -3638,6 +3777,11 @@ app.post('/tabs', async (req, res) => {
       attachDownloadListener(tabState, tabId, log, pluginEvents, userId);
       group.set(tabId, tabState);
       createdTabId = tabId;
+      if (networkOptions) {
+        const attached = networkCaptures.attach(networkOptions, normalizeUserId(userId), group, tabId, page, joinNetworkKey);
+        networkKey = attached.key ?? joinNetworkKey ?? null;
+        rollbackNetworkCapture = attached.rollback;
+      }
       releasePageLease(session, lease);
       attachPopupHandler(page, userId, resolvedSessionKey);
       refreshActiveTabsGauge();
@@ -3668,7 +3812,7 @@ app.post('/tabs', async (req, res) => {
             if (oldSession) {
               await closeSession(key, oldSession, { reason: 'proxy_retry_rotate', clearDownloads: true, clearLocks: true });
             }
-            session = await getSession(userId, { trace: !!trace });
+            session = await getSession(userId, { trace: !!trace, profile: sessionProfile });
             const retryGroup = getTabGroup(session, resolvedSessionKey);
             const { page: retryPage, lease: retryLease } = await createLeasedPage(session);
             tabState = createTabState(retryPage);
@@ -3677,6 +3821,13 @@ app.post('/tabs', async (req, res) => {
             attachDownloadListener(tabState, tabId, log, pluginEvents, userId);
             retryGroup.set(tabId, tabState);
             createdTabId = tabId;
+            if (networkOptions) {
+              // The proxy retry closed the old session, which disposed the first
+              // capture; re-attach against the fresh page and report the new key.
+              const attached = networkCaptures.attach(networkOptions, normalizeUserId(userId), retryGroup, tabId, retryPage, joinNetworkKey);
+              networkKey = attached.key ?? joinNetworkKey ?? null;
+              rollbackNetworkCapture = attached.rollback;
+            }
             releasePageLease(session, retryLease);
             attachPopupHandler(retryPage, userId, resolvedSessionKey);
             refreshActiveTabsGauge();
@@ -3707,6 +3858,7 @@ app.post('/tabs', async (req, res) => {
         url: page.url(),
         httpStatus: tabState.lastNavigationHttpStatus,
         navigationOk: tabState.lastNavigationHttpStatus === null || tabState.lastNavigationHttpStatus < 400,
+        ...(networkKey ? { networkKey } : {}),
       };
     })();
 
@@ -6958,6 +7110,482 @@ app.get('/tabs/:tabId/stats', async (req, res) => {
     log('error', 'stats failed', { reqId: req.reqId, error: err.message });
     handleRouteError(err, req, res);
   }
+});
+
+// --- Network capture (ported from the CamoFox 2.5.0 line) ---
+// Captures are keyed by a private, expiring key that the client receives from
+// POST /tabs and returns in the X-Camofox-Network-Key header. Keys never cross
+// users, and every recorded field is a structural summary (see
+// lib/network-capture.js), so a capture is safe to hand to a model.
+function networkRouteUserId(req) {
+  const userId = req.query.userId ?? req.body?.userId;
+  if (typeof userId !== 'string' || !userId.trim() || userId.length > 256) {
+    throw new NetworkError(400, 'userId is required');
+  }
+  return normalizeUserId(userId);
+}
+
+function networkRoute(action) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const userId = networkRouteUserId(req);
+      // The key travels in the X-Camofox-Network-Key header (the 2.5.0 line's
+      // contract); a query parameter is accepted too so MCP-style callers that
+      // cannot set headers still work.
+      const capture = networkCaptures.find(req.get('X-Camofox-Network-Key') || req.query.networkKey, userId);
+      await action(capture, req, res);
+    } catch (err) {
+      if (err instanceof NetworkError) return res.status(err.statusCode).json({ error: err.message });
+      log('error', 'network capture route failed', { reqId: req.reqId, error: err.message });
+      return res.status(500).json({ error: 'Network capture operation failed' });
+    }
+  };
+}
+
+function networkNumber(value, fallback, min, max = Number.MAX_SAFE_INTEGER) {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !/^\d{1,16}$/.test(value)) {
+    throw new NetworkError(400, 'Invalid network capture pagination or request ID');
+  }
+  const parsed = Number(value);
+  if (parsed < min || parsed > max) throw new NetworkError(400, 'Network capture parameter out of range');
+  return parsed;
+}
+
+function parseInterceptRules(input) {
+  const rules = input?.rules;
+  if (!Array.isArray(rules) || rules.length > 4) {
+    throw new NetworkError(400, 'Provide an array of up to four interception rules');
+  }
+  const keys = new Set();
+  return rules.map((value) => {
+    const invalid = () => new NetworkError(400, 'Invalid interception rule');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
+    const { url, method, action, body, status, contentType } = value;
+    if (typeof url !== 'string' || url.length > 1024 ||
+      typeof method !== 'string' || !/^(GET|POST|PUT|PATCH|DELETE)$/.test(method)) throw invalid();
+    let target;
+    try {
+      target = new URL(url);
+    } catch {
+      throw invalid();
+    }
+    if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password || target.hash) throw invalid();
+    const key = `${method} ${target.href}`;
+    if (keys.has(key)) throw new NetworkError(400, 'Duplicate interception rule');
+    keys.add(key);
+    if (action === 'abort' && Object.keys(value).every((field) => ['url', 'method', 'action'].includes(field))) {
+      return { url: target.href, method, action };
+    }
+    if (action !== 'fulfill' || typeof body !== 'string' || Buffer.byteLength(body) > 16 * 1024 ||
+      typeof status !== 'number' || !Number.isInteger(status) ||
+      !((status >= 200 && status <= 299 && status !== 204 && status !== 205) || (status >= 400 && status <= 599)) ||
+      (contentType !== 'application/json' && contentType !== 'text/plain') ||
+      Object.keys(value).some((field) => !['url', 'method', 'action', 'body', 'status', 'contentType'].includes(field))) throw invalid();
+
+    return { url: target.href, method, action, body, status, contentType };
+  });
+}
+
+/**
+ * @openapi
+ * /network/capabilities:
+ *   get:
+ *     tags: [Content]
+ *     summary: Report network capture capabilities
+ *     description: >
+ *       Reports whether this server records network traffic (captureVersion 1),
+ *       exports HAR 1.2, and whether response-body capture and interception are
+ *       enabled by CAMOFOX_NETWORK_BODY_CAPTURE / CAMOFOX_NETWORK_INTERCEPTION.
+ *       `interception` also reads false once a Camoufox build has rejected Playwright
+ *       route interception, so callers can stop retrying. Capture itself is requested
+ *       per tab with the networkCapture option on POST /tabs.
+ *     responses:
+ *       200:
+ *         description: Capability flags for the network capture surface.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 captureVersion:
+ *                   type: integer
+ *                 har:
+ *                   type: boolean
+ *                 interception:
+ *                   type: boolean
+ *                 bodyCapture:
+ *                   type: boolean
+ */
+app.get('/network/capabilities', authMiddleware(), (req, res) => {
+  res.json(networkCaptures.capabilities());
+});
+
+/**
+ * @openapi
+ * /network/capture/start:
+ *   post:
+ *     tags: [Content]
+ *     summary: Start a paused network capture
+ *     parameters:
+ *       - name: networkKey
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *         description: Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead.
+ *       - name: userId
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Capture state after the request.
+ *       404:
+ *         description: Capture key not found for this user.
+ *       409:
+ *         description: Capture already stopped.
+ */
+app.post('/network/capture/start', authMiddleware(), networkRoute((capture, _req, res) => {
+  res.json({ state: capture.start() });
+}));
+
+/**
+ * @openapi
+ * /network/capture/stop:
+ *   post:
+ *     tags: [Content]
+ *     summary: Stop recording, keeping entries readable
+ *     parameters:
+ *       - name: networkKey
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *         description: Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead.
+ *       - name: userId
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Capture state after the request.
+ *       404:
+ *         description: Capture key not found for this user.
+ */
+app.post('/network/capture/stop', authMiddleware(), networkRoute((capture, _req, res) => {
+  res.json({ state: capture.stop() });
+}));
+
+/**
+ * @openapi
+ * /network/requests:
+ *   get:
+ *     tags: [Content]
+ *     summary: List recorded network requests
+ *     parameters:
+ *       - name: networkKey
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *         description: Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead.
+ *       - name: userId
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *       - name: after
+ *         in: query
+ *         schema: { type: integer, minimum: 0 }
+ *       - name: limit
+ *         in: query
+ *         schema: { type: integer, minimum: 1, maximum: 50 }
+ *     responses:
+ *       200:
+ *         description: One page of structural request records.
+ *       400:
+ *         description: Invalid pagination.
+ *       404:
+ *         description: Capture key not found for this user.
+ */
+app.get('/network/requests', authMiddleware(), networkRoute((capture, req, res) => {
+  res.json(capture.list(networkNumber(req.query.after, 0, 0), networkNumber(req.query.limit, 25, 1, 50)));
+}));
+
+/**
+ * @openapi
+ * /network/requests/{id}:
+ *   get:
+ *     tags: [Content]
+ *     summary: Inspect one recorded request
+ *     parameters:
+ *       - name: networkKey
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *         description: Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead.
+ *       - name: id
+ *         in: path
+ *         required: true
+ *         schema: { type: integer }
+ *       - name: userId
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *       - name: includeBody
+ *         in: query
+ *         schema: { type: string, enum: ["true", "false"] }
+ *     responses:
+ *       200:
+ *         description: The record, plus its captured body when available.
+ *       400:
+ *         description: Invalid id or includeBody.
+ *       404:
+ *         description: Capture or request not found.
+ */
+app.get('/network/requests/:id', authMiddleware(), networkRoute((capture, req, res) => {
+  const includeBody = req.query.includeBody;
+  if (includeBody !== undefined && includeBody !== 'true' && includeBody !== 'false') {
+    throw new NetworkError(400, 'includeBody must be true or false');
+  }
+  res.json(capture.get(networkNumber(req.params.id, 0, 1), includeBody === 'true'));
+}));
+
+/**
+ * @openapi
+ * /network/har:
+ *   get:
+ *     tags: [Content]
+ *     summary: Export the capture as HAR 1.2
+ *     parameters:
+ *       - name: networkKey
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *         description: Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead.
+ *       - name: userId
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: HAR 1.2 log with sanitized entries and a _camofox extension per entry.
+ *       404:
+ *         description: Capture key not found for this user.
+ */
+app.get('/network/har', authMiddleware(), networkRoute((capture, _req, res) => {
+  res.setHeader('Content-Disposition', 'attachment; filename="camofox-network.har"');
+  res.json(capture.har());
+}));
+
+/**
+ * @openapi
+ * /network/intercept:
+ *   put:
+ *     tags: [Interaction]
+ *     summary: Replace fetch/XHR abort and mock rules
+ *     description: >
+ *       Opt-in interception for an active tab capture (CAMOFOX_NETWORK_INTERCEPTION=true).
+ *       Rules match an exact method plus absolute URL and only apply to fetch/XHR, never to
+ *       navigations or documents. Sending an empty array clears the rules.
+ *     parameters:
+ *       - name: networkKey
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *         description: Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead.
+ *       - name: userId
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [rules]
+ *             properties:
+ *               rules:
+ *                 type: array
+ *                 maxItems: 4
+ *                 items:
+ *                   type: object
+ *                   required: [url, method, action]
+ *                   properties:
+ *                     url: { type: string, maxLength: 1024 }
+ *                     method: { type: string, enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] }
+ *                     action: { type: string, enum: ["abort", "fulfill"] }
+ *                     body: { type: string }
+ *                     status: { type: integer }
+ *                     contentType: { type: string, enum: ["application/json", "text/plain"] }
+ *     responses:
+ *       200:
+ *         description: Number of active rules.
+ *       400:
+ *         description: Invalid rule set.
+ *       403:
+ *         description: Interception is disabled on this server.
+ *       409:
+ *         description: Interception requires an active tab capture.
+ *       501:
+ *         description: This Camoufox build rejects Playwright route interception (Juggler has no Network.setRequestInterception); capture and HAR export still work.
+ */
+app.put('/network/intercept', authMiddleware(), express.json({ limit: '64kb' }), networkRoute(async (capture, req, res) => {
+  if (!networkCaptures.interception) throw new NetworkError(403, 'Network interception is disabled');
+  const rules = parseInterceptRules(req.body);
+  await capture.setInterception(rules);
+  res.json({ ruleCount: rules.length });
+}));
+
+// --- Console and page-error buffers ---
+function consoleTab(req, res) {
+  const userId = req.query.userId ?? req.body?.userId;
+  const session = sessions.get(normalizeUserId(userId));
+  const found = session && findTab(session, req.params.tabId);
+  if (!found) {
+    tabNotFoundResponse(res, req.params.tabId || req.body?.tabId);
+    return null;
+  }
+  session.lastAccess = Date.now();
+  return found.tabState;
+}
+
+/**
+ * @openapi
+ * /tabs/{tabId}/console:
+ *   get:
+ *     tags: [Content]
+ *     summary: Read buffered console output
+ *     description: Returns the tab's buffered console messages, newest last, optionally filtered by type.
+ *     parameters:
+ *       - name: tabId
+ *         in: path
+ *         required: true
+ *         schema: { type: string }
+ *       - name: userId
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *       - name: type
+ *         in: query
+ *         schema: { type: string }
+ *       - name: limit
+ *         in: query
+ *         schema: { type: integer, minimum: 1, default: 100 }
+ *     responses:
+ *       200:
+ *         description: Buffered console entries.
+ *       404:
+ *         description: Tab not found.
+ */
+app.get('/tabs/:tabId/console', authMiddleware(), (req, res) => {
+  const tabState = consoleTab(req, res);
+  if (!tabState) return;
+  const limit = Number.parseInt(req.query.limit, 10) || 100;
+  res.json(readConsole(tabState, { type: req.query.type, limit }));
+});
+
+/**
+ * @openapi
+ * /tabs/{tabId}/errors:
+ *   get:
+ *     tags: [Content]
+ *     summary: Read buffered page errors
+ *     description: >
+ *       Returns uncaught page errors and console error entries (deduplicated),
+ *       newest last. Cheaper than a screenshot for "did the page break" checks.
+ *     parameters:
+ *       - name: tabId
+ *         in: path
+ *         required: true
+ *         schema: { type: string }
+ *       - name: userId
+ *         in: query
+ *         required: true
+ *         schema: { type: string }
+ *       - name: limit
+ *         in: query
+ *         schema: { type: integer, minimum: 1, default: 100 }
+ *     responses:
+ *       200:
+ *         description: Buffered page errors.
+ *       404:
+ *         description: Tab not found.
+ */
+app.get('/tabs/:tabId/errors', authMiddleware(), (req, res) => {
+  const tabState = consoleTab(req, res);
+  if (!tabState) return;
+  const limit = Number.parseInt(req.query.limit, 10) || 100;
+  res.json(readPageErrors(tabState, { limit }));
+});
+
+/**
+ * @openapi
+ * /tabs/{tabId}/console/clear:
+ *   post:
+ *     tags: [Content]
+ *     summary: Clear buffered console output and page errors
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId]
+ *             properties:
+ *               userId: { type: string }
+ *     responses:
+ *       200:
+ *         description: Number of entries cleared.
+ *       404:
+ *         description: Tab not found.
+ */
+app.post('/tabs/:tabId/console/clear', authMiddleware(), express.json({ limit: '16kb' }), (req, res) => {
+  const tabState = consoleTab(req, res);
+  if (!tabState) return;
+  res.json(clearConsole(tabState));
+});
+
+// --- Geo presets and named proxy profiles ---
+/**
+ * @openapi
+ * /presets:
+ *   get:
+ *     tags: [Sessions]
+ *     summary: List geo identity presets
+ *     description: >
+ *       Lists the built-in presets (us-east, us-west, japan, uk, germany, vietnam,
+ *       singapore, australia) plus any from CAMOFOX_PRESETS_FILE. Pass one as
+ *       `preset` on POST /tabs, together with an optional geoMode of
+ *       "explicit-wins" (default) or "proxy-locked".
+ *     responses:
+ *       200:
+ *         description: Available presets.
+ */
+app.get('/presets', authMiddleware(), (req, res) => {
+  res.json({ presets: profileService.listPresets() });
+});
+
+/**
+ * @openapi
+ * /proxy-profiles:
+ *   get:
+ *     tags: [Sessions]
+ *     summary: List named proxy profiles
+ *     description: >
+ *       Lists profiles from CAMOFOX_PROXY_PROFILES_FILE as a session profile
+ *       source for POST /tabs (`proxyProfile`). Proxy credentials are never
+ *       returned, only whether a profile carries them.
+ *     responses:
+ *       200:
+ *         description: Available proxy profiles.
+ */
+app.get('/proxy-profiles', authMiddleware(), (req, res) => {
+  res.json({
+    profiles: profileService.listProxyProfiles(),
+    serverProxy: profileService.serverProxy
+      ? { source: 'server-default', server: profileService.serverProxy.server, hasCredentials: Boolean(profileService.serverProxy.username) }
+      : null,
+  });
 });
 
 // Evaluate JavaScript in page context

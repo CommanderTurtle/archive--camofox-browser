@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Self-contained smoke test for mcp/server.mjs — no Jest, no REST server.
-// Verifies: handshake completes, all 31 tools are listed with valid schemas,
+// Verifies: handshake completes, all 43 tools are listed with valid schemas,
 // and an unknown tool call returns isError. Tool *execution* (which needs the
 // camofox REST server) is out of scope here.
 //
@@ -46,6 +46,18 @@ const EXPECTED_TOOLS = [
   "camofox_links",
   "camofox_images",
   "camofox_import_cookies",
+  "camofox_network_capabilities",
+  "camofox_network_capture_start",
+  "camofox_network_capture_stop",
+  "camofox_network_requests",
+  "camofox_network_request",
+  "camofox_network_har",
+  "camofox_network_intercept",
+  "camofox_console",
+  "camofox_page_errors",
+  "camofox_console_clear",
+  "camofox_presets",
+  "camofox_proxy_profiles",
 ];
 
 const proc = spawn(process.execPath, [SERVER], {
@@ -130,7 +142,7 @@ async function main() {
   const list = await call("tools/list", {});
   const tools = list.result.tools;
   const names = tools.map((t) => t.name).sort();
-  check("lists exactly 31 tools", tools.length === 31, `got ${tools.length}`);
+  check(`lists exactly ${EXPECTED_TOOLS.length} tools`, tools.length === EXPECTED_TOOLS.length, `got ${tools.length}`);
   check("tool names match expected", names.join(",") === [...EXPECTED_TOOLS].sort().join(","), `got: ${names.join(",")}`);
 
   for (const t of tools) {

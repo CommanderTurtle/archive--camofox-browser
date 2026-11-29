@@ -98,7 +98,7 @@ The Docker image includes yt-dlp. For local dev, install it for the `/youtube/tr
 openclaw plugins install @askjo/camofox-browser
 ```
 
-**Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **31 tools**:
+**Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **43 tools**:
 
 **Tabs & navigation:** `camofox_create_tab` | `camofox_list_tabs` | `camofox_close_tab` | `camofox_activate` | `camofox_navigate` | `camofox_back` | `camofox_forward` | `camofox_refresh` | `camofox_wait`
 
@@ -107,6 +107,10 @@ openclaw plugins install @askjo/camofox-browser
 **Interacting:** `camofox_click` | `camofox_type` | `camofox_press` | `camofox_select` | `camofox_scroll` | `camofox_mouse_wheel` | `camofox_drag` | `camofox_upload` | `camofox_viewport`
 
 **Scripting & state:** `camofox_evaluate` | `camofox_init_script` | `camofox_import_cookies` | `camofox_export_storage_state` | `camofox_import_local_storage`
+
+**Network capture & console:** `camofox_network_capabilities` | `camofox_network_capture_start` | `camofox_network_capture_stop` | `camofox_network_requests` | `camofox_network_request` | `camofox_network_har` | `camofox_network_intercept` | `camofox_console` | `camofox_page_errors` | `camofox_console_clear`
+
+**Identity & routing:** `camofox_presets` | `camofox_proxy_profiles`
 
 ### Standalone
 
@@ -412,6 +416,83 @@ When a proxy is configured:
 
 Without a proxy, Camofox does not claim a geolocation or infer one from the host IP. To use a fixed direct-session identity, set both `CAMOFOX_LOCALE` and `CAMOFOX_TIMEZONE`; otherwise Camoufox keeps its own identity defaults.
 
+### Network capture, console output and geo profiles
+
+Ported from the CamoFox 2.5.0 line (`redf0x1/camofox-browser`) onto this codebase.
+
+**Network capture** is opt-in per tab and records a structural summary of each
+request — method, sanitized URL (origin + path, never query string, credentials
+or fragment), resource type, status, content-type, duration, byte count and
+failure code. Cookies, `Authorization`, referrers and query parameters are never
+recorded, so a capture is safe to hand to a model.
+
+```bash
+# 1. open a tab that records; the response carries the private capture key
+curl -s localhost:9377/tabs -H 'content-type: application/json' \
+  -d '{"userId":"me","sessionKey":"task1","url":"https://example.com","networkCapture":{"scope":"tab"}}'
+# → {"tabId":"…","networkKey":"…"}
+
+# 2. read it
+curl -s "localhost:9377/network/requests?userId=me&networkKey=$NETWORK_KEY&limit=25"
+curl -s "localhost:9377/network/requests/3?userId=me&networkKey=$NETWORK_KEY&includeBody=true"
+curl -s "localhost:9377/network/har?userId=me&networkKey=$NETWORK_KEY"   # HAR 1.2
+
+# 3. mock or abort fetch/XHR while recording (CAMOFOX_NETWORK_INTERCEPTION=true)
+curl -s -X PUT "localhost:9377/network/intercept?userId=me&networkKey=$NETWORK_KEY" \
+  -H 'content-type: application/json' \
+  -d '{"rules":[{"url":"https://api.example.com/token","method":"GET","action":"fulfill","status":200,"contentType":"application/json","body":"{\"token\":\"x\"}"},{"url":"https://ad.example.com/bid","method":"GET","action":"abort"}]}'
+```
+
+The key travels in the `X-Camofox-Network-Key` header (the 2.5.0 contract) or as
+a `networkKey` query parameter, and it is scoped to the creating user: another
+user presenting the same key gets 404. `"scope":"session"` shares one capture
+across the tabs of a `sessionKey`; a second tab joins it with
+`{"networkCapture":{"scope":"session","join":true}}` plus that key. Interception
+applies to `fetch`/`xhr` only — never to navigations or documents — and a
+capture expires after `CAMOFOX_NETWORK_TTL_MS` (or 5 min after `stop`).
+
+> **Build caveat.** Route interception needs a browser that implements Playwright's
+> `Network.setRequestInterception`. Camoufox 152.0.4-beta.30 driven by
+> `playwright-core` 1.64.1 rejects it (`bypassServiceWorker` is not in the Juggler
+> scheme), so on this pairing `PUT /network/intercept` answers `501` and
+> `GET /network/capabilities` flips `interception` to `false` after the first
+> attempt — recording, request detail and HAR export keep working. Check
+> `camofox_network_capabilities` before relying on mocks.
+
+**Console output** (`GET /tabs/:tabId/console`, `GET /tabs/:tabId/errors`,
+`POST /tabs/:tabId/console/clear`) buffers `console` and `pageerror` events per
+tab, newest last, collapsing a console error and the page error it mirrors into
+one entry. `type=error` and `limit=` filter the read.
+
+**Geo presets, proxy profiles and hybrid geo modes** parameterize the browser
+context when a session is created:
+
+```bash
+curl -s localhost:9377/presets          # us-east, us-west, japan, uk, germany, vietnam, singapore, australia
+curl -s localhost:9377/proxy-profiles   # named proxies from CAMOFOX_PROXY_PROFILES_FILE; credentials never returned
+
+curl -s localhost:9377/tabs -H 'content-type: application/json' -d '{
+  "userId":"me","sessionKey":"task1","url":"https://example.com",
+  "preset":"japan","viewport":{"width":1440,"height":900},
+  "proxyProfile":"tokyo-residential","geoMode":"explicit-wins"}'
+```
+
+`geoMode: "explicit-wins"` (default) keeps explicit `locale` / `timezoneId` /
+`geolocation` above a preset's or proxy profile's values; `"proxy-locked"` takes
+all three from the proxy profile and rejects explicit overrides, which is the
+mode to use when the proxy's exit IP must not be contradicted by the reported
+fingerprint. Custom presets go in `CAMOFOX_PRESETS_FILE` (a JSON object of
+`{ locale, timezoneId, geolocation, viewport? }`) and override built-ins of the
+same name.
+
+One deviation from the 2.5.0 line, worth knowing: that line keeps a pool of
+browser contexts, one per resolved profile, while this fork keeps exactly one
+context per `userId`. A profile therefore applies **when the session is
+created**, and asking for a different profile on a live session is a `409`
+(`DELETE /sessions/:userId` first to switch). An explicit profile proxy
+outranks the rotating `PROXY_*` pool; a profile that carries only geo settings
+leaves the pool's proxy in place.
+
 ### Telemetry
 
 Browser automation fails in ways that are hard to predict -- Cloudflare challenges, site redesigns breaking selectors, redirect loops, dialog storms, renderer crashes. The scope is wide and the failure modes are diverse. Without telemetry, the only signal is "it didn't work."
@@ -667,6 +748,13 @@ Browser behavior can be tuned in `camofox.config.json`:
 | `CAMOFOX_LOCALE` | Locale for an explicitly configured direct-session identity. Must be set with `CAMOFOX_TIMEZONE`. | - |
 | `CAMOFOX_TIMEZONE` | IANA timezone for an explicitly configured direct-session identity. Must be set with `CAMOFOX_LOCALE`. | - |
 | `CAMOFOX_OS` | OS used for the browser fingerprint: `windows`, `macos` or `linux`. Some bot managers reject Linux fingerprints, so Linux containers may want `windows`. | host OS |
+| `CAMOFOX_CONSOLE_BUFFER_SIZE` | Per-tab ring buffer size for console messages and page errors (`GET /tabs/:tabId/console`, `/errors`). | `1000` |
+| `CAMOFOX_NETWORK_MAX_ENTRIES` | Per-capture request ring buffer size, capped at 256. | `256` |
+| `CAMOFOX_NETWORK_TTL_MS` | How long an idle network capture stays alive (capped at 15 min; a stopped capture survives 5 min after that). | `900000` |
+| `CAMOFOX_NETWORK_BODY_CAPTURE` | Set to `true` to allow `captureBodies` / `includeBody` for small textual responses (≤16 KB each, 64 KB per capture). | `false` |
+| `CAMOFOX_NETWORK_INTERCEPTION` | Set to `true` to allow `PUT /network/intercept` fetch/XHR abort and mock rules. | `false` |
+| `CAMOFOX_PRESETS_FILE` | JSON object of custom geo presets (`{ locale, timezoneId, geolocation, viewport? }`); overrides built-ins of the same name. | - |
+| `CAMOFOX_PROXY_PROFILES_FILE` | JSON object of named proxy profiles (`{ server, username?, password?, locale?, timezoneId?, geolocation? }`) selectable as `proxyProfile` on `POST /tabs`. | - |
 | `CAMOUFOX_EXECUTABLE` | External Camoufox executable to use instead of downloading/launching the bundled cache. Must point to a Camoufox bundle with sibling resources. | - |
 | `CAMOUFOX_EXECUTABLE_PATH` | Compatibility alias for `CAMOUFOX_EXECUTABLE` | - |
 | `CAMOFOX_EXECUTABLE_PATH` | Compatibility alias for `CAMOUFOX_EXECUTABLE` | - |

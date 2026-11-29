@@ -74,6 +74,9 @@ const ARGS = {
   path: '/u/a.pdf',
   start: { x: 1, y: 2 },
   end: { x: 3, y: 4 },
+  networkKey: 'NETWORKKEY',
+  id: 'NETREQID',
+  rules: [{ url: 'https://x.com/a', method: 'GET', action: 'abort' }],
   origins: [{ origin: 'https://x.com', localStorage: [{ name: 'a', value: 'b' }] }],
 };
 const CTX = { userId: 'USERID', sessionKey: 'default' };
@@ -83,6 +86,7 @@ function templatize(path) {
     .split('?')[0]
     .replace(/TABLEID/g, '{tableId}')
     .replace(/USERID/g, '{userId}')
+    .replace(/NETREQID/g, '{id}')
     .replace(/TABID/g, '{tabId}');
 }
 

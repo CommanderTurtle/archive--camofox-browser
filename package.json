@@ -194,6 +194,54 @@
       {
         "name": "camofox_import_cookies",
         "description": "Import Netscape cookie file (requires CAMOFOX_API_KEY)"
+      },
+      {
+        "name": "camofox_network_capabilities",
+        "description": "Report network capture, HAR export, body capture and interception support"
+      },
+      {
+        "name": "camofox_network_capture_start",
+        "description": "Resume recording a paused network capture"
+      },
+      {
+        "name": "camofox_network_capture_stop",
+        "description": "Stop recording, keeping captured requests readable"
+      },
+      {
+        "name": "camofox_network_requests",
+        "description": "List sanitized network requests from a capture"
+      },
+      {
+        "name": "camofox_network_request",
+        "description": "Inspect one captured request, optionally with its body"
+      },
+      {
+        "name": "camofox_network_har",
+        "description": "Export a network capture as HAR 1.2"
+      },
+      {
+        "name": "camofox_network_intercept",
+        "description": "Replace fetch/XHR abort and mock rules"
+      },
+      {
+        "name": "camofox_console",
+        "description": "Read a tab's buffered console output"
+      },
+      {
+        "name": "camofox_page_errors",
+        "description": "Read a tab's buffered page errors"
+      },
+      {
+        "name": "camofox_console_clear",
+        "description": "Clear a tab's console and page-error buffers"
+      },
+      {
+        "name": "camofox_presets",
+        "description": "List geo identity presets"
+      },
+      {
+        "name": "camofox_proxy_profiles",
+        "description": "List named proxy profiles (credentials redacted)"
       }
     ]
   },

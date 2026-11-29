@@ -577,6 +577,106 @@
                   "trace": {
                     "type": "boolean",
                     "description": "Enable Playwright tracing for this session (screenshots, DOM snapshots, network). Must be set on first tab creation; cannot be added to an existing session."
+                  },
+                  "networkCapture": {
+                    "type": "object",
+                    "description": "Opt-in network recording for this tab. The response then carries a private `networkKey` for the /network/* routes, which authenticate with the X-Camofox-Network-Key header. `scope: \"session\"` shares one capture across the tabs of this sessionKey; `join: true` attaches this tab to an existing session capture and requires that key in the header. `captureBodies` requires CAMOFOX_NETWORK_BODY_CAPTURE=true.",
+                    "properties": {
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "tab",
+                          "session"
+                        ],
+                        "default": "tab"
+                      },
+                      "start": {
+                        "type": "boolean",
+                        "default": true
+                      },
+                      "join": {
+                        "type": "boolean",
+                        "default": false
+                      },
+                      "captureBodies": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    }
+                  },
+                  "preset": {
+                    "type": "string",
+                    "description": "Named geo identity preset from GET /presets. Applied when this call creates the session."
+                  },
+                  "locale": {
+                    "type": "string",
+                    "description": "BCP 47 locale override; wins over the named preset."
+                  },
+                  "timezoneId": {
+                    "type": "string",
+                    "description": "IANA timezone override; wins over the named preset."
+                  },
+                  "geolocation": {
+                    "type": "object",
+                    "description": "Real geolocation to report; wins over the named preset or proxy profile.",
+                    "properties": {
+                      "latitude": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      }
+                    }
+                  },
+                  "viewport": {
+                    "type": "object",
+                    "properties": {
+                      "width": {
+                        "type": "integer",
+                        "minimum": 320,
+                        "maximum": 3840
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 240,
+                        "maximum": 2160
+                      }
+                    }
+                  },
+                  "proxyProfile": {
+                    "type": "string",
+                    "description": "Named proxy profile from GET /proxy-profiles (CAMOFOX_PROXY_PROFILES_FILE)."
+                  },
+                  "proxy": {
+                    "type": "object",
+                    "description": "Raw proxy override; host and port are required.",
+                    "properties": {
+                      "host": {
+                        "type": "string"
+                      },
+                      "port": {
+                        "type": "string"
+                      },
+                      "username": {
+                        "type": "string"
+                      },
+                      "password": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "geoMode": {
+                    "type": "string",
+                    "enum": [
+                      "explicit-wins",
+                      "proxy-locked"
+                    ],
+                    "default": "explicit-wins",
+                    "description": "Hybrid geo/proxy mode. \"explicit-wins\" keeps explicit locale, timezone and geolocation above proxy-profile defaults; \"proxy-locked\" takes all three from the proxy profile and rejects explicit overrides."
                   }
                 }
               }
@@ -605,6 +705,10 @@
                     "navigationOk": {
                       "type": "boolean",
                       "description": "False when the optional initial document navigation returned HTTP 400 or higher."
+                    },
+                    "networkKey": {
+                      "type": "string",
+                      "description": "Present when `networkCapture` was requested. Private, expiring capture key; send it as X-Camofox-Network-Key to the /network/* routes."
                     }
                   }
                 }
@@ -622,7 +726,7 @@
             }
           },
           "409": {
-            "description": "Cannot enable tracing on an existing session.",
+            "description": "Cannot enable tracing on an existing session, or the session is live under a different proxy/geo profile (DELETE /sessions/:userId first).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2930,6 +3034,526 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/network/capabilities": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Report network capture capabilities",
+        "description": "Reports whether this server records network traffic (captureVersion 1), exports HAR 1.2, and whether response-body capture and interception are enabled by CAMOFOX_NETWORK_BODY_CAPTURE / CAMOFOX_NETWORK_INTERCEPTION. `interception` also reads false once a Camoufox build has rejected Playwright route interception, so callers can stop retrying. Capture itself is requested per tab with the networkCapture option on POST /tabs.\n",
+        "responses": {
+          "200": {
+            "description": "Capability flags for the network capture surface.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "captureVersion": {
+                      "type": "integer"
+                    },
+                    "har": {
+                      "type": "boolean"
+                    },
+                    "interception": {
+                      "type": "boolean"
+                    },
+                    "bodyCapture": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network/capture/start": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Start a paused network capture",
+        "parameters": [
+          {
+            "name": "networkKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead."
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capture state after the request."
+          },
+          "404": {
+            "description": "Capture key not found for this user."
+          },
+          "409": {
+            "description": "Capture already stopped."
+          }
+        }
+      }
+    },
+    "/network/capture/stop": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Stop recording, keeping entries readable",
+        "parameters": [
+          {
+            "name": "networkKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead."
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capture state after the request."
+          },
+          "404": {
+            "description": "Capture key not found for this user."
+          }
+        }
+      }
+    },
+    "/network/requests": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "List recorded network requests",
+        "parameters": [
+          {
+            "name": "networkKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead."
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of structural request records."
+          },
+          "400": {
+            "description": "Invalid pagination."
+          },
+          "404": {
+            "description": "Capture key not found for this user."
+          }
+        }
+      }
+    },
+    "/network/requests/{id}": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Inspect one recorded request",
+        "parameters": [
+          {
+            "name": "networkKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeBody",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The record, plus its captured body when available."
+          },
+          "400": {
+            "description": "Invalid id or includeBody."
+          },
+          "404": {
+            "description": "Capture or request not found."
+          }
+        }
+      }
+    },
+    "/network/har": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Export the capture as HAR 1.2",
+        "parameters": [
+          {
+            "name": "networkKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead."
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HAR 1.2 log with sanitized entries and a _camofox extension per entry."
+          },
+          "404": {
+            "description": "Capture key not found for this user."
+          }
+        }
+      }
+    },
+    "/network/intercept": {
+      "put": {
+        "tags": [
+          "Interaction"
+        ],
+        "summary": "Replace fetch/XHR abort and mock rules",
+        "description": "Opt-in interception for an active tab capture (CAMOFOX_NETWORK_INTERCEPTION=true). Rules match an exact method plus absolute URL and only apply to fetch/XHR, never to navigations or documents. Sending an empty array clears the rules.\n",
+        "parameters": [
+          {
+            "name": "networkKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Private capture key from POST /tabs; may be sent as the X-Camofox-Network-Key header instead."
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "rules"
+                ],
+                "properties": {
+                  "rules": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "url",
+                        "method",
+                        "action"
+                      ],
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "maxLength": 1024
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "GET",
+                            "POST",
+                            "PUT",
+                            "PATCH",
+                            "DELETE"
+                          ]
+                        },
+                        "action": {
+                          "type": "string",
+                          "enum": [
+                            "abort",
+                            "fulfill"
+                          ]
+                        },
+                        "body": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "integer"
+                        },
+                        "contentType": {
+                          "type": "string",
+                          "enum": [
+                            "application/json",
+                            "text/plain"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Number of active rules."
+          },
+          "400": {
+            "description": "Invalid rule set."
+          },
+          "403": {
+            "description": "Interception is disabled on this server."
+          },
+          "409": {
+            "description": "Interception requires an active tab capture."
+          },
+          "501": {
+            "description": "This Camoufox build rejects Playwright route interception (Juggler has no Network.setRequestInterception); capture and HAR export still work."
+          }
+        }
+      }
+    },
+    "/tabs/{tabId}/console": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Read buffered console output",
+        "description": "Returns the tab's buffered console messages, newest last, optionally filtered by type.",
+        "parameters": [
+          {
+            "name": "tabId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Buffered console entries."
+          },
+          "404": {
+            "description": "Tab not found."
+          }
+        }
+      }
+    },
+    "/tabs/{tabId}/errors": {
+      "get": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Read buffered page errors",
+        "description": "Returns uncaught page errors and console error entries (deduplicated), newest last. Cheaper than a screenshot for \"did the page break\" checks.\n",
+        "parameters": [
+          {
+            "name": "tabId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Buffered page errors."
+          },
+          "404": {
+            "description": "Tab not found."
+          }
+        }
+      }
+    },
+    "/tabs/{tabId}/console/clear": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Clear buffered console output and page errors",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId"
+                ],
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Number of entries cleared."
+          },
+          "404": {
+            "description": "Tab not found."
+          }
+        }
+      }
+    },
+    "/presets": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "List geo identity presets",
+        "description": "Lists the built-in presets (us-east, us-west, japan, uk, germany, vietnam, singapore, australia) plus any from CAMOFOX_PRESETS_FILE. Pass one as `preset` on POST /tabs, together with an optional geoMode of \"explicit-wins\" (default) or \"proxy-locked\".\n",
+        "responses": {
+          "200": {
+            "description": "Available presets."
+          }
+        }
+      }
+    },
+    "/proxy-profiles": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "List named proxy profiles",
+        "description": "Lists profiles from CAMOFOX_PROXY_PROFILES_FILE as a session profile source for POST /tabs (`proxyProfile`). Proxy credentials are never returned, only whether a profile carries them.\n",
+        "responses": {
+          "200": {
+            "description": "Available proxy profiles."
           }
         }
       }
