@@ -88,8 +88,8 @@ afterEach(() => {
 
 // --- Schema sanity ----------------------------------------------------------
 describe('TOOL_DEFS', () => {
-  test('exposes exactly 47 tools', () => {
-    expect(TOOL_DEFS).toHaveLength(47);
+  test('exposes exactly 55 tools', () => {
+    expect(TOOL_DEFS).toHaveLength(55);
   });
 
   test('hover, status, stats and session teardown reach their routes', () => {
@@ -619,5 +619,268 @@ describe('host equivalence', () => {
         expect(() => buildRequest(name, { tabId: 't1', url: 'u', expression: 'e', text: 'x', direction: 'down' }, CTX)).not.toThrow();
       }
     }
+  });
+});
+
+// --- Composite tools --------------------------------------------------------
+describe('composite tools', () => {
+  const run = (name, args) => runTool(name, args, CTX, BASE, cfg());
+
+  test('batch_click keeps going after a failed click', async () => {
+    const seen = [];
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/click',
+        respond: (req) => {
+          const { ref } = JSON.parse(req.body);
+          seen.push(ref);
+          if (ref === 'e2') return { status: 500, body: { error: 'element detached' } };
+          return { body: { ok: true, navigated: ref === 'e3' } };
+        },
+      },
+    ]);
+    const { payload } = await run('batch_click', {
+      tabId: 'T1',
+      delayMs: 0,
+      clicks: [{ ref: 'e1' }, { ref: 'e2' }, { ref: 'e3' }],
+    });
+    expect(seen).toEqual(['e1', 'e2', 'e3']);
+    expect(payload).toMatchObject({ clicked: 2, failed: 1 });
+    expect(payload.results[1]).toMatchObject({
+      ok: false,
+      target: 'e2',
+      error: expect.stringContaining('element detached'),
+    });
+    expect(payload.results[2]).toMatchObject({ ok: true, navigated: true });
+  });
+
+  test('batch_click refuses an empty list and more than 10 clicks', async () => {
+    await expect(run('batch_click', { tabId: 'T1', clicks: [] })).rejects.toThrow(/non-empty/);
+    await expect(
+      run('batch_click', { tabId: 'T1', clicks: Array.from({ length: 11 }, () => ({ ref: 'e1' })) }),
+    ).rejects.toThrow(/at most 10/);
+  });
+
+  test('fill_form types every field then clicks submit', async () => {
+    const calls = [];
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/type',
+        respond: (req) => {
+          calls.push(['type', JSON.parse(req.body).text]);
+          return { body: { ok: true } };
+        },
+      },
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/click',
+        respond: (req) => {
+          calls.push(['click', JSON.parse(req.body).ref]);
+          return { body: { ok: true } };
+        },
+      },
+    ]);
+    const { payload } = await run('fill_form', {
+      tabId: 'T1',
+      fields: [
+        { ref: 'e1', text: 'ada' },
+        { ref: 'e2', text: 'lovelace' },
+      ],
+      submit: { ref: 'e3' },
+    });
+    expect(calls).toEqual([['type', 'ada'], ['type', 'lovelace'], ['click', 'e3']]);
+    expect(payload).toMatchObject({ filled: 2, total: 2, submitted: true });
+  });
+
+  test('fill_form stops at the first field that refuses the text', async () => {
+    const seen = [];
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/type',
+        respond: (req) => {
+          const { text } = JSON.parse(req.body);
+          seen.push(text);
+          return text === 'nope' ? { status: 400, body: { error: 'stale ref' } } : { body: { ok: true } };
+        },
+      },
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/click',
+        respond: () => {
+          seen.push('submit');
+          return { body: { ok: true } };
+        },
+      },
+    ]);
+    const { payload } = await run('fill_form', {
+      tabId: 'T1',
+      fields: [
+        { ref: 'e1', text: 'ok' },
+        { ref: 'e2', text: 'nope' },
+        { ref: 'e3', text: 'never typed' },
+      ],
+      submit: { ref: 'e4' },
+    });
+    expect(seen).toEqual(['ok', 'nope']);
+    expect(payload).toMatchObject({ filled: 1, total: 3, submitted: false });
+  });
+
+  test('type_and_submit presses Enter unless told otherwise', async () => {
+    const bodies = [];
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/type',
+        respond: (req) => {
+          bodies.push(JSON.parse(req.body));
+          return { body: { ok: true } };
+        },
+      },
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/press',
+        respond: (req) => {
+          bodies.push(JSON.parse(req.body));
+          return { body: { ok: true } };
+        },
+      },
+    ]);
+    const { payload } = await run('type_and_submit', { tabId: 'T1', ref: 'e1', text: 'query' });
+    expect(payload).toEqual({ tabId: 'T1', typed: true, key: 'Enter' });
+    expect(bodies[0]).toMatchObject({ ref: 'e1', text: 'query' });
+    expect(bodies[1]).toMatchObject({ key: 'Enter' });
+  });
+
+  test('wait_for_text polls until the text lands', async () => {
+    let probes = 0;
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/evaluate',
+        respond: () => {
+          probes += 1;
+          return { body: { ok: true, result: probes >= 2 } };
+        },
+      },
+    ]);
+    const { payload } = await run('wait_for_text', { tabId: 'T1', text: 'Sign in', timeout: 3000 });
+    expect(payload).toMatchObject({ found: true });
+    expect(probes).toBeGreaterThanOrEqual(2);
+  });
+
+  test('wait_for_text times out with an actionable message', async () => {
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/evaluate',
+        respond: () => ({ body: { ok: true, result: false } }),
+      },
+    ]);
+    await expect(run('wait_for_text', { tabId: 'T1', text: 'never', timeout: 1000 })).rejects.toThrow(
+      /Timed out after 1000ms waiting for text "never"/,
+    );
+  });
+
+  test('wait_for_selector quotes the selector into the probe expression', async () => {
+    let expression;
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/evaluate',
+        respond: (req) => {
+          expression = JSON.parse(req.body).expression;
+          return { body: { ok: true, result: true } };
+        },
+      },
+    ]);
+    await run('wait_for_selector', { tabId: 'T1', selector: '#results li[lang="en"]' });
+    // The selector travels as a JSON string literal, so embedded quotes are escaped.
+    expect(expression).toContain(JSON.stringify('#results li[lang="en"]'));
+    expect(expression).toMatch(/document\.querySelector\(/);
+  });
+
+  test('navigate_and_snapshot settles, optionally waits, and reads without a screenshot', async () => {
+    const paths = [];
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/navigate',
+        respond: () => {
+          paths.push('navigate');
+          return { body: { ok: true, url: 'https://x.test/a' } };
+        },
+      },
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/wait',
+        respond: () => {
+          paths.push('wait');
+          return { body: { ok: true } };
+        },
+      },
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/evaluate',
+        respond: () => {
+          paths.push('probe');
+          return { body: { ok: true, result: true } };
+        },
+      },
+      {
+        match: (req) => req.method === 'GET' && req.path.startsWith('/tabs/T1/snapshot'),
+        respond: (req) => {
+          paths.push(req.path);
+          return { body: { url: 'https://x.test/a', snapshot: 'heading hi', refsCount: 3, truncated: false } };
+        },
+      },
+    ]);
+    const { payload } = await run('navigate_and_snapshot', {
+      tabId: 'T1',
+      url: 'https://x.test/a',
+      waitForText: 'hi',
+    });
+    expect(paths[0]).toBe('navigate');
+    expect(paths[1]).toBe('wait');
+    expect(paths[2]).toBe('probe');
+    expect(paths[3]).toContain('includeScreenshot=false');
+    expect(payload).toMatchObject({ url: 'https://x.test/a', snapshot: 'heading hi', refsCount: 3 });
+  });
+
+  test('scroll_and_snapshot settles before reading the page', async () => {
+    const steps = [];
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/scroll',
+        respond: (req) => {
+          steps.push(JSON.parse(req.body));
+          return { body: { ok: true } };
+        },
+      },
+      {
+        match: (req) => req.method === 'GET' && req.path.startsWith('/tabs/T1/snapshot'),
+        respond: () => {
+          steps.push('snapshot');
+          return { body: { snapshot: 'page two', refsCount: 7 } };
+        },
+      },
+    ]);
+    const { payload } = await run('scroll_and_snapshot', { tabId: 'T1', direction: 'down', amount: 800, waitMs: 0 });
+    expect(steps[0]).toMatchObject({ direction: 'down', amount: 800 });
+    expect(steps[1]).toBe('snapshot');
+    expect(payload).toMatchObject({ scrolled: { direction: 'down', amount: 800 }, snapshot: 'page two', refsCount: 7 });
+  });
+
+  test('web_search routes through the engine macro and returns the results page', async () => {
+    const bodies = [];
+    installFetch([
+      {
+        match: (req) => req.method === 'POST' && req.path === '/tabs/T1/navigate',
+        respond: (req) => {
+          bodies.push(JSON.parse(req.body));
+          return { body: { ok: true } };
+        },
+      },
+      { match: (req) => req.method === 'POST' && req.path === '/tabs/T1/wait', respond: () => ({ body: { ok: true } }) },
+      {
+        match: (req) => req.method === 'GET' && req.path.startsWith('/tabs/T1/snapshot'),
+        respond: () => ({ body: { url: 'https://x.test/search', snapshot: 'results', refsCount: 12 } }),
+      },
+    ]);
+    const { payload } = await run('web_search', { tabId: 'T1', engine: 'google', query: 'camofox' });
+    expect(bodies[0]).toMatchObject({ macro: '@google_search', query: 'camofox' });
+    expect(payload).toMatchObject({ url: 'https://x.test/search', snapshot: 'results', refsCount: 12 });
+    await expect(run('web_search', { tabId: 'T1', engine: 'nope', query: 'x' })).rejects.toThrow(
+      /unknown search engine/,
+    );
   });
 });

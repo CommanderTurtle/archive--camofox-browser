@@ -771,6 +771,167 @@ export const TOOL_DEFS = [
       'Close the whole session: every tab in the profile, its downloads and its route locks. The browser profile and its stored cookies stay on the server, so a later create_tab is still logged in. Use instead of closing tabs one by one.',
     inputSchema: { type: 'object', properties: {}, required: [] },
   },
+  {
+    name: 'batch_click',
+    description:
+      'Click several elements in order in one call. Each click is independent: a failure is recorded and the remaining clicks still run. Use for checkbox grids, multi-select lists and filter trails.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string', description: 'Tab to click in.' },
+        clicks: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 10,
+          items: {
+            type: 'object',
+            properties: {
+              ref: { type: 'string', description: 'Snapshot element ref.' },
+              selector: { type: 'string', description: 'CSS selector when no ref applies.' },
+            },
+          },
+          description: 'Up to 10 targets, clicked in order. Each needs `ref` or `selector`.',
+        },
+        delayMs: { type: 'number', description: 'Pause between clicks (default 200).' },
+      },
+      required: ['tabId', 'clicks'],
+    },
+  },
+  {
+    name: 'fill_form',
+    description:
+      'Type into several fields in one call, optionally clicking a submit control when every field landed. Stops at the first field that refuses the text, so a wrong form guess does not cascade.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string', description: 'Tab holding the form.' },
+        fields: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 20,
+          items: {
+            type: 'object',
+            properties: {
+              ref: { type: 'string', description: 'Snapshot element ref.' },
+              selector: { type: 'string', description: 'CSS selector when no ref applies.' },
+              text: { type: 'string', description: 'Text to type into this field.' },
+            },
+            required: ['text'],
+          },
+          description: 'Up to 20 fields, typed in order.',
+        },
+        submit: {
+          type: 'object',
+          properties: {
+            ref: { type: 'string' },
+            selector: { type: 'string' },
+          },
+          description: 'Optional control to click after all fields succeeded.',
+        },
+      },
+      required: ['tabId', 'fields'],
+    },
+  },
+  {
+    name: 'type_and_submit',
+    description:
+      'Type into one field and press a key (default `Enter`) — the shape of a search box or a single-field login.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string' },
+        ref: { type: 'string', description: 'Snapshot element ref.' },
+        selector: { type: 'string', description: 'CSS selector when no ref applies.' },
+        text: { type: 'string', description: 'Text to type.' },
+        key: { type: 'string', description: 'Key to press afterwards (default `Enter`).' },
+      },
+      required: ['tabId', 'text'],
+    },
+  },
+  {
+    name: 'navigate_and_snapshot',
+    description:
+      'Navigate and come back with the page already read: navigate, wait for the page to settle, optionally poll for a string, then return the accessibility snapshot. Saves the extra round trip a navigate + snapshot pair costs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string' },
+        url: { type: 'string', description: 'URL to open (or use `macro` + `query`).' },
+        macro: { type: 'string', enum: SEARCH_MACROS, description: 'Search macro instead of a URL.' },
+        query: { type: 'string', description: 'Query for the macro.' },
+        waitForText: { type: 'string', description: 'Optional text that must appear before the snapshot is taken.' },
+        caseSensitive: { type: 'boolean', description: 'Match `waitForText` case-sensitively (default false).' },
+        timeout: { type: 'number', description: 'Settle deadline in ms (default 10000).' },
+        offset: { type: 'number', description: 'Character offset into the snapshot text.' },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
+    name: 'scroll_and_snapshot',
+    description:
+      'Scroll, let lazy content settle, then return the snapshot — for infinite feeds and modal transcripts where one page of refs is never enough.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string' },
+        direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] },
+        amount: { type: 'number', description: 'Pixels to scroll (default 500).' },
+        waitMs: { type: 'number', description: 'Settle pause before the snapshot (default 500).' },
+        offset: { type: 'number', description: 'Character offset into the snapshot text.' },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
+    name: 'web_search',
+    description:
+      'Run a search and return the results page already read. Uses the server-side search macro for the engine, so engine-specific redirects and consent pages are handled by the browser.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string' },
+        engine: {
+          type: 'string',
+          enum: [...SEARCH_MACROS.map((macro) => macro.slice(1).replace(/_search$/, '')), 'custom'],
+          description: 'Search engine, or `custom` with an explicit `url`.',
+        },
+        query: { type: 'string', description: 'Search query (required unless engine is `custom`).' },
+        url: { type: 'string', description: 'Explicit URL when `engine` is `custom`.' },
+        timeout: { type: 'number', description: 'Settle deadline in ms (default 10000).' },
+      },
+      required: ['tabId', 'engine'],
+    },
+  },
+  {
+    name: 'wait_for_text',
+    description:
+      'Poll the page until a string appears in its visible text, then return. Prefer this over a fixed sleep on pages that render late; it fails with a clear error instead of returning an empty snapshot.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string' },
+        text: { type: 'string', description: 'String to wait for (case-insensitive by default).' },
+        caseSensitive: { type: 'boolean', description: 'Match case exactly.' },
+        timeout: { type: 'number', description: 'Deadline in ms (default 10000).' },
+      },
+      required: ['tabId', 'text'],
+    },
+  },
+  {
+    name: 'wait_for_selector',
+    description:
+      'Poll the page until a CSS selector matches, then return. For single-page apps and injected widgets that a snapshot taken too early would miss.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string' },
+        selector: { type: 'string', description: 'CSS selector that must match.' },
+        timeout: { type: 'number', description: 'Deadline in ms (default 10000).' },
+      },
+      required: ['tabId', 'selector'],
+    },
+  },
 ];
 
 // Optional per-call profile, so one host can reach tabs opened under another userId.
@@ -956,6 +1117,79 @@ export function buildRequest(name, args, ctx) {
       };
     case 'close_session':
       return { method: 'DELETE', path: `/sessions/${userId}`, auth: 'accessKey', responseKind: 'json' };
+    // Composites declare their first REST call here so the OpenAPI docs and the
+    // HTTP↔tool parity gate still see a real route; runTool() drives the rest.
+    case 'batch_click': {
+      const first = (Array.isArray(args.clicks) ? args.clicks[0] : null) ?? {};
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/click`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, ...(first.ref ? { ref: first.ref } : { selector: first.selector ?? '' }) },
+      };
+    }
+    case 'fill_form': {
+      const first = (Array.isArray(args.fields) ? args.fields[0] : null) ?? {};
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/type`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, ref: first.ref, selector: first.selector, text: first.text ?? '' },
+      };
+    }
+    case 'type_and_submit':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/type`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, ref: args.ref, selector: args.selector, text: args.text ?? '' },
+      };
+    case 'navigate_and_snapshot':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/navigate`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, ...(args.macro ? { macro: args.macro, query: args.query } : { url: args.url }) },
+      };
+    case 'web_search':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/navigate`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body:
+          args.engine === 'custom'
+            ? { userId, url: args.url }
+            : { userId, macro: `@${args.engine}_search`, query: args.query },
+      };
+    case 'scroll_and_snapshot':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/scroll`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, direction: args.direction ?? 'down', amount: args.amount ?? 500 },
+      };
+    case 'wait_for_text':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/evaluate`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, expression: textProbe(args.text, args.caseSensitive) },
+      };
+    case 'wait_for_selector':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/evaluate`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, expression: selectorProbe(args.selector) },
+      };
     case 'snapshot': {
       const params = new URLSearchParams({ userId, includeScreenshot: 'true' });
       if (args.offset != null && args.offset !== '') params.set('offset', String(args.offset));
@@ -1240,11 +1474,219 @@ export async function fetchSpec(baseUrl, spec, config) {
   return res.json();
 }
 
+// ---------------------------------------------------------------------------
+// Composite tools
+//
+// One REST call per tool is the rule, but a few sequences are worth a single
+// agent turn: a run of clicks, a filled form, and the navigate/scroll-then-read
+// pairs. Each composite declares its first call through buildRequest(), so the
+// OpenAPI docs and the HTTP↔tool parity gate still see a real route. Independent
+// steps report per-step failures; steps that depend on earlier ones stop.
+// ---------------------------------------------------------------------------
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Settle deadline shared by the navigate-style composites. */
+function clampTimeout(value) {
+  const ms = Number(value ?? 10000) || 10000;
+  return Math.min(Math.max(ms, 1000), 120000);
+}
+
+/** One self-contained boolean expression: is this text on the page? */
+function textProbe(text, caseSensitive = false) {
+  const needle = String(text ?? '');
+  return caseSensitive
+    ? `(() => { const body = document.body; return !!body && body.innerText.includes(${JSON.stringify(needle)}); })()`
+    : `(() => { const body = document.body; return !!body && body.innerText.toLowerCase().includes(${JSON.stringify(needle.toLowerCase())}); })()`;
+}
+
+function selectorProbe(selector) {
+  return `document.querySelector(${JSON.stringify(String(selector ?? ''))}) !== null`;
+}
+
+/** Snapshot without the screenshot: composites answer in text, not image blocks. */
+function textSnapshotSpec(args, ctx) {
+  const params = new URLSearchParams({ userId: ctx.userId, includeScreenshot: 'false' });
+  if (args.offset != null && args.offset !== '') params.set('offset', String(args.offset));
+  return {
+    method: 'GET',
+    path: `/tabs/${args.tabId}/snapshot?${params}`,
+    auth: 'accessKey',
+    responseKind: 'json',
+  };
+}
+
+async function pollProbe(tool, args, call, { timeoutMs, label }) {
+  const started = Date.now();
+  for (;;) {
+    let hit = false;
+    try {
+      hit = (await call(tool, args))?.result === true;
+    } catch {
+      // The page is still settling; keep polling until the deadline.
+    }
+    if (hit) return { found: true, waitedMs: Date.now() - started };
+    if (Date.now() - started >= timeoutMs) throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label}`);
+    await sleep(400);
+  }
+}
+
+const COMPOSITE_RUNNERS = {
+  async batch_click({ args, call }) {
+    const clicks = Array.isArray(args.clicks) ? args.clicks : [];
+    if (!clicks.length) throw new Error('clicks must be a non-empty array of { ref | selector }');
+    if (clicks.length > 10) throw new Error('batch_click takes at most 10 clicks');
+    const gap = Number(args.delayMs ?? 200);
+    const results = [];
+    for (const click of clicks) {
+      const target = click?.ref || click?.selector;
+      if (!target) {
+        results.push({ ok: false, error: 'each click needs a ref or a selector' });
+        continue;
+      }
+      try {
+        const payload = await call('click', { tabId: args.tabId, ref: click.ref, selector: click.selector });
+        results.push({ ok: true, target, navigated: payload?.navigated === true });
+      } catch (err) {
+        results.push({ ok: false, target, error: err.message });
+      }
+      if (gap > 0) await sleep(gap);
+    }
+    return {
+      tabId: args.tabId,
+      results,
+      clicked: results.filter((entry) => entry.ok).length,
+      failed: results.filter((entry) => !entry.ok).length,
+    };
+  },
+
+  async fill_form({ args, call }) {
+    const fields = Array.isArray(args.fields) ? args.fields : [];
+    if (!fields.length) throw new Error('fields must be a non-empty array of { ref | selector, text }');
+    if (fields.length > 20) throw new Error('fill_form takes at most 20 fields');
+    const results = [];
+    for (const field of fields) {
+      const target = field?.ref || field?.selector;
+      if (!target) {
+        results.push({ ok: false, error: 'each field needs a ref or a selector' });
+        break;
+      }
+      try {
+        await call('type_text', {
+          tabId: args.tabId,
+          ref: field.ref,
+          selector: field.selector,
+          text: String(field.text ?? ''),
+        });
+        results.push({ ok: true, target });
+      } catch (err) {
+        // Typing into the rest of the form would only compound a wrong guess.
+        results.push({ ok: false, target, error: err.message });
+        break;
+      }
+    }
+    let submitted = false;
+    const submitTarget = args.submit && (args.submit.ref || args.submit.selector);
+    if (submitTarget && results.length === fields.length && results.every((entry) => entry.ok)) {
+      await call('click', { tabId: args.tabId, ref: args.submit.ref, selector: args.submit.selector });
+      submitted = true;
+    }
+    return {
+      tabId: args.tabId,
+      results,
+      filled: results.filter((entry) => entry.ok).length,
+      total: fields.length,
+      submitted,
+    };
+  },
+
+  async type_and_submit({ args, call }) {
+    if (!args.ref && !args.selector) throw new Error('ref or selector required');
+    await call('type_text', { tabId: args.tabId, ref: args.ref, selector: args.selector, text: String(args.text ?? '') });
+    const key = args.key || 'Enter';
+    await call('press_key', { tabId: args.tabId, key });
+    return { tabId: args.tabId, typed: true, key };
+  },
+
+  async navigate_and_snapshot({ args, ctx, call, callSpec }) {
+    if (!args.url && !args.macro) throw new Error('url or macro is required');
+    await call('navigate', { tabId: args.tabId, url: args.url, macro: args.macro, query: args.query });
+    await call('wait_for', { tabId: args.tabId, timeout: clampTimeout(args.timeout), waitForNetwork: true });
+    if (args.waitForText) {
+      await pollProbe('wait_for_text', { tabId: args.tabId, text: args.waitForText, caseSensitive: args.caseSensitive }, call, {
+        timeoutMs: clampTimeout(args.timeout),
+        label: `text ${JSON.stringify(String(args.waitForText))}`,
+      });
+    }
+    const snapshot = await callSpec(textSnapshotSpec(args, ctx));
+    return {
+      tabId: args.tabId,
+      url: snapshot?.url ?? null,
+      snapshot: snapshot?.snapshot,
+      refsCount: snapshot?.refsCount,
+      truncated: snapshot?.truncated,
+    };
+  },
+
+  async scroll_and_snapshot({ args, ctx, call, callSpec }) {
+    const direction = args.direction || 'down';
+    const amount = Number(args.amount ?? 500);
+    await call('scroll', { tabId: args.tabId, direction, amount });
+    await sleep(Math.max(0, Number(args.waitMs ?? 500)));
+    const snapshot = await callSpec(textSnapshotSpec(args, ctx));
+    return {
+      tabId: args.tabId,
+      scrolled: { direction, amount },
+      snapshot: snapshot?.snapshot,
+      refsCount: snapshot?.refsCount,
+      truncated: snapshot?.truncated,
+    };
+  },
+
+  async web_search({ args, ctx, call, callSpec }) {
+    if (args.engine === 'custom') {
+      if (!args.url) throw new Error('engine "custom" needs a url');
+      await call('navigate', { tabId: args.tabId, url: args.url });
+    } else {
+      const macro = `@${args.engine}_search`;
+      if (!SEARCH_MACROS.includes(macro)) throw new Error(`unknown search engine "${args.engine}"`);
+      if (!args.query) throw new Error('query is required');
+      await call('navigate', { tabId: args.tabId, macro, query: String(args.query) });
+    }
+    await call('wait_for', { tabId: args.tabId, timeout: clampTimeout(args.timeout), waitForNetwork: true });
+    const snapshot = await callSpec(textSnapshotSpec(args, ctx));
+    return {
+      tabId: args.tabId,
+      url: snapshot?.url ?? null,
+      snapshot: snapshot?.snapshot,
+      refsCount: snapshot?.refsCount,
+      truncated: snapshot?.truncated,
+    };
+  },
+
+  async wait_for_text({ args, call }) {
+    if (!args.text) throw new Error('text is required');
+    return pollProbe('wait_for_text', { tabId: args.tabId, text: args.text, caseSensitive: args.caseSensitive }, call, {
+      timeoutMs: clampTimeout(args.timeout),
+      label: `text ${JSON.stringify(String(args.text))}`,
+    });
+  },
+
+  async wait_for_selector({ args, call }) {
+    if (!args.selector) throw new Error('selector is required');
+    return pollProbe('wait_for_selector', { tabId: args.tabId, selector: args.selector }, call, {
+      timeoutMs: clampTimeout(args.timeout),
+      label: `selector ${args.selector}`,
+    });
+  },
+};
+
 /**
  * Build + dispatch a tool call end-to-end. The single entry point both hosts
  * call, so a tool's full behavior (request shape + auth + transport + response
  * shaping) lives in exactly one place. Hosts only differ in how they source
- * `ctx` (userId/sessionKey) and `config`.
+ * `ctx` (userId/sessionKey) and `config`. A composite tool returns its primary
+ * `spec` plus the aggregated sequence result as `payload`.
  *
  * @param {string} name - Tool name.
  * @param {Record<string, unknown>} args - Tool arguments.
@@ -1261,6 +1703,15 @@ export async function runTool(name, args, ctx, baseUrl, config) {
   }
   ctx = { userId: userId || ctx.userId, sessionKey: sessionKey || ctx.sessionKey };
   args = rest;
+  const composite = COMPOSITE_RUNNERS[name];
+  if (composite) {
+    const call = (tool, subArgs) => fetchSpec(baseUrl, buildRequest(tool, subArgs, ctx), config);
+    const callSpec = (spec) => fetchSpec(baseUrl, spec, config);
+    return {
+      spec: buildRequest(name, args, ctx),
+      payload: await composite({ args, ctx, call, callSpec }),
+    };
+  }
   if (name === 'evaluate_js' && args.timeoutMs > 30000) return runEvaluateJob(args, ctx, baseUrl, config);
   const spec =
     name === 'import_cookies'

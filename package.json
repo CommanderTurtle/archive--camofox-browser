@@ -258,6 +258,38 @@
       {
         "name": "close_session",
         "description": "Close every tab of the profile; cookies and profile stay server-side"
+      },
+      {
+        "name": "batch_click",
+        "description": "Click up to 10 elements in order, recording per-click failures"
+      },
+      {
+        "name": "fill_form",
+        "description": "Type into up to 20 fields, then optionally click submit"
+      },
+      {
+        "name": "type_and_submit",
+        "description": "Type into one field and press Enter (or another key)"
+      },
+      {
+        "name": "navigate_and_snapshot",
+        "description": "Navigate, settle, optionally wait for text, then return the snapshot"
+      },
+      {
+        "name": "scroll_and_snapshot",
+        "description": "Scroll, settle, then return the snapshot for lazy-loaded pages"
+      },
+      {
+        "name": "web_search",
+        "description": "Run a search macro and return the results page snapshot"
+      },
+      {
+        "name": "wait_for_text",
+        "description": "Poll the page until visible text appears"
+      },
+      {
+        "name": "wait_for_selector",
+        "description": "Poll the page until a CSS selector matches"
       }
     ]
   },

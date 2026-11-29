@@ -162,7 +162,15 @@
       "hover",
       "server_status",
       "get_stats",
-      "close_session"
+      "close_session",
+      "batch_click",
+      "fill_form",
+      "type_and_submit",
+      "navigate_and_snapshot",
+      "scroll_and_snapshot",
+      "web_search",
+      "wait_for_text",
+      "wait_for_selector"
     ]
   }
 }

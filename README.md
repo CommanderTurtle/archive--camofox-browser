@@ -98,7 +98,7 @@ The Docker image includes yt-dlp. For local dev, install it for the `/youtube/tr
 openclaw plugins install @askjo/camofox-browser
 ```
 
-**Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **47 tools**:
+**Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **55 tools**:
 
 **Tabs & navigation:** `create_tab` | `list_tabs` | `close_tab` | `close_session` | `activate` | `navigate` | `go_back` | `go_forward` | `refresh` | `wait_for`
 
@@ -113,6 +113,8 @@ openclaw plugins install @askjo/camofox-browser
 **Identity & routing:** `list_presets` | `list_proxy_profiles`
 
 **Server & diagnostics:** `server_status` | `get_stats`
+
+**Composites (several steps, one call):** `batch_click` | `fill_form` | `type_and_submit` | `navigate_and_snapshot` | `scroll_and_snapshot` | `web_search` | `wait_for_text` | `wait_for_selector`
 
 ### Standalone
 

@@ -193,6 +193,21 @@ You should see the tool list: `create_tab`, `snapshot`, `click`, `type_text`, `u
 | `get_stats` | One tab's activity: URL, visited URLs, tool calls, downloads, idle time |
 | `import_cookies` | Import a Netscape cookie file (needs `CAMOFOX_API_KEY`) |
 
+### Composites (several REST steps, one tool call)
+
+| Tool | Sequence |
+|------|----------|
+| `batch_click` | up to 10 clicks in order; per-click failures are recorded, the rest still run |
+| `fill_form` | up to 20 `type_text` calls, stops at the first field that refuses, optional `click` on `submit` |
+| `type_and_submit` | `type_text` then `press_key` (default `Enter`) |
+| `navigate_and_snapshot` | `navigate` → `wait_for` → optional text poll → snapshot |
+| `scroll_and_snapshot` | `scroll` → settle (`waitMs`, default 500) → snapshot |
+| `web_search` | `navigate` with a search macro (`engine: "google"` → `@google_search`) → `wait_for` → snapshot |
+| `wait_for_text` | polls visible text until it appears, or fails with `Timed out after Nms waiting for text "…"` |
+| `wait_for_selector` | polls `document.querySelector(selector)` the same way |
+
+Composites return text only — the snapshot step asks for `includeScreenshot=false`, so a composite never buries the agent in base64.
+
 ## Workflow
 
 Every interaction follows the same shape — **snapshot before you act**:
