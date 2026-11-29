@@ -2084,6 +2084,143 @@
         }
       }
     },
+    "/tabs/{tabId}/scroll/element": {
+      "post": {
+        "tags": [
+          "Interaction"
+        ],
+        "summary": "Scroll one element into view",
+        "description": "Scrolls a single element into the viewport and reports what was scrolled: tag, id, role, name, whether it landed on screen, and its bounding rect. Use block to choose the alignment (Playwright's scrollIntoViewIfNeeded alone always centres). A ref already carries its frame, so frameSelector only applies to selector targets. Reading the page afterwards needs a separate /snapshot.\n",
+        "parameters": [
+          {
+            "name": "tabId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId"
+                ],
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "ref": {
+                    "type": "string",
+                    "description": "Element ref from the latest snapshot; carries its own frame."
+                  },
+                  "selector": {
+                    "type": "string",
+                    "description": "CSS selector (XSS-protected; use ref for shadow DOM or late-mounted elements)."
+                  },
+                  "frameSelector": {
+                    "type": "string",
+                    "description": "Frame name, frame URL fragment, or CSS path to a frame."
+                  },
+                  "block": {
+                    "type": "string",
+                    "enum": [
+                      "start",
+                      "center",
+                      "end",
+                      "nearest"
+                    ],
+                    "default": "center"
+                  },
+                  "timeout": {
+                    "type": "integer",
+                    "description": "Action timeout in ms (1000-30000, default 5000)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Element scrolled into view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "frame": {
+                      "type": "string",
+                      "description": "The frameSelector that was resolved, or null for the page."
+                    },
+                    "target": {
+                      "type": "object",
+                      "properties": {
+                        "tag": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "inViewport": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing ref/selector or unknown block.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tab not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ref is stale or the element never became scrollable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tabs/{tabId}/activate": {
       "post": {
         "tags": [
@@ -2785,6 +2922,139 @@
         }
       }
     },
+    "/tabs/{tabId}/resolve-blobs": {
+      "post": {
+        "tags": [
+          "Content"
+        ],
+        "summary": "Inline blob: URLs from the page",
+        "description": "A blob: URL only exists inside its own document, so it has to be fetched from inside the page; from Node it is a 404. Pass blobUrls from a snapshot or actionables list, or omit them and the page's own blob: URLs (anchors, media, inline background images, resource timing) are scanned. Each blob comes back resolved with a data: URL, or rejected with a reason: fetch status, empty_blob, blob_too_large, aggregate_limit_exceeded, too_many_blobs. Blob URLs expire, so resolve them right after the read that found them.\n",
+        "parameters": [
+          {
+            "name": "tabId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "userId"
+                ],
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "blobUrls": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "blob: URLs to inline; the page is scanned when omitted or empty."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Blobs resolved and rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "requested": {
+                      "type": "integer"
+                    },
+                    "scanned": {
+                      "type": "integer"
+                    },
+                    "resolved": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "mimeType": {
+                            "type": "string"
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "dataUrl": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "rejected": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "mimeType": {
+                            "type": "string"
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing userId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tab not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tabs/{tabId}/downloads": {
       "get": {
         "tags": [
@@ -2915,7 +3185,8 @@
         "tags": [
           "Content"
         ],
-        "summary": "Extract page images",
+        "summary": "Extract page images and other assets",
+        "description": "Reads asset URLs out of the page. kind=image (default) scans <img> elements; kind=media scans <video>/<audio>/<source>; font, stylesheet, script, xhr, fetch and other come from the resource timing buffer. The array key stays `images` for every kind, and each entry carries its kind and whether it came from the DOM or from timing.\n",
         "parameters": [
           {
             "name": "tabId",
@@ -2932,22 +3203,77 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "image",
+                "media",
+                "font",
+                "stylesheet",
+                "script",
+                "xhr",
+                "fetch",
+                "other"
+              ],
+              "default": "image"
+            }
+          },
+          {
+            "name": "includeData",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "maxBytes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Images extracted.",
+            "description": "Assets extracted.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
                     "images": {
                       "type": "array",
                       "items": {
                         "type": "object",
                         "properties": {
                           "src": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "origin": {
                             "type": "string"
                           },
                           "alt": {
@@ -2958,11 +3284,30 @@
                           },
                           "height": {
                             "type": "integer"
+                          },
+                          "mimeType": {
+                            "type": "string"
+                          },
+                          "bytes": {
+                            "type": "integer"
+                          },
+                          "dataUrl": {
+                            "type": "string"
                           }
                         }
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

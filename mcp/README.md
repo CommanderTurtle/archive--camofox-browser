@@ -182,9 +182,11 @@ You should see the tool list: `create_tab`, `snapshot`, `click`, `type_text`, `u
 | `click` | Click by element ref (`e1`) or CSS selector |
 | `type_text` | Type text into a ref/selector, optional `pressEnter` |
 | `upload` | Attach files to an upload control; `path` (string or array) must be absolute and inside the REST server's `CAMOFOX_UPLOADS_DIR`, optional trigger `ref`/`selector` |
-| `scroll` | Scroll by pixels (unreliable on lazy-load pages — prefer `evaluate_js`) |
+| `scroll` | Scroll by pixels (for a specific element use `scroll_element`; for lazy feeds `scroll_and_snapshot`) |
+| `scroll_element` | Scroll one element into the viewport (`ref`/`selector` + `frameSelector`, `block`); returns what moved, no screenshot |
 | `screenshot` | Standalone screenshot, optional `fullPage: true` for the full scrollable page |
 | `evaluate_js` | Run JS in page context — extract data, call page APIs, scroll via `window.scrollTo` |
+| `resolve_blobs` | Turn the page's `blob:` URLs into base64 data URLs (fetch happens inside the page, where the blob exists) |
 | `list_tabs` | List open tabs in this session |
 | `close_tab` | Close a tab |
 | `close_session` | Close every tab of this profile at once (cookies and profile stay on the server) |

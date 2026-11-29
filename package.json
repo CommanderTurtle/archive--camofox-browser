@@ -100,6 +100,10 @@
         "description": "Scroll page up/down/left/right"
       },
       {
+        "name": "scroll_element",
+        "description": "Scroll one element into view and report what moved"
+      },
+      {
         "name": "screenshot",
         "description": "Capture page screenshot"
       },
@@ -161,7 +165,11 @@
       },
       {
         "name": "refresh",
-        "description": "Reload the current page in a Camoufox tab"
+        "description": "Reload the current page in a Camofox tab"
+      },
+      {
+        "name": "resolve_blobs",
+        "description": "Inline blob: URLs from the page as base64 data URLs"
       },
       {
         "name": "press_key",

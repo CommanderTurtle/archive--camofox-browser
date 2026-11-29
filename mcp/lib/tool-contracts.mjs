@@ -252,6 +252,23 @@ export const TOOL_DEFS = [
     },
   },
   {
+    name: 'scroll_element',
+    description:
+      'Scroll one element into the viewport, inside an iframe when frameSelector is given, and report what was scrolled (tag, id, role, name, inViewport, rect) without returning a screenshot. Use block to choose the alignment. Read the page with snapshot afterwards if you need new refs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string', description: 'Tab identifier' },
+        ref: { type: 'string', description: 'Element ref from a prior snapshot; carries its own frame' },
+        selector: { type: 'string', description: 'CSS selector; use with frameSelector for iframe content' },
+        frameSelector: { type: 'string', description: 'Frame name, URL fragment, or CSS path to the frame' },
+        block: { type: 'string', enum: ['start', 'center', 'end', 'nearest'], description: 'Vertical alignment once visible (default center)' },
+        timeout: { type: 'number', description: 'Action timeout in milliseconds (1000-30000, default 5000)' },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
     name: 'screenshot',
     description: 'Take a screenshot of a Camoufox page.',
     inputSchema: {
@@ -471,6 +488,23 @@ export const TOOL_DEFS = [
     },
   },
   {
+    name: 'resolve_blobs',
+    description:
+      'Fetch blob: URLs from inside the page and return them as base64 data: URLs (a blob: URL only exists in its own document, so Node cannot fetch it). Pass blobUrls from a snapshot or actionables list, or omit them to scan the page for its own blob: URLs. Blobs that are too big or push the total over budget come back rejected with a reason. Blob URLs expire, so resolve them right after the read that found them.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'string', description: 'Tab identifier' },
+        blobUrls: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'blob: URLs to inline; the page is scanned when omitted',
+        },
+      },
+      required: ['tabId'],
+    },
+  },
+  {
     name: 'press_key',
     description:
       'Press a single keyboard key in a Camoufox tab (e.g., Enter, Escape, Tab, ArrowDown). Use type_text to enter text.',
@@ -555,14 +589,19 @@ export const TOOL_DEFS = [
   {
     name: 'images',
     description:
-      'List the images on a Camoufox page. Optionally inline the image bytes (base64) up to a byte cap.',
+      'List assets on a Camoufox page. Defaults to <img> elements; kind selects media (<video>/<audio>), font, stylesheet, script, xhr, fetch or other (those come from the resource timing buffer). Optionally inline the bytes (base64) up to a byte cap. The result key is `images` for every kind.',
     inputSchema: {
       type: 'object',
       properties: {
         tabId: { type: 'string', description: 'Tab identifier' },
-        limit: { type: 'number', description: 'Maximum images to return (default 8, max 20)' },
-        includeData: { type: 'boolean', description: 'Inline base64 image bytes (default false)' },
-        maxBytes: { type: 'number', description: 'Per-image byte cap when includeData is true' },
+        kind: {
+          type: 'string',
+          enum: ['image', 'media', 'font', 'stylesheet', 'script', 'xhr', 'fetch', 'other'],
+          description: 'Asset class to list (default image)',
+        },
+        limit: { type: 'number', description: 'Maximum assets to return (default 8 for image/media, 25 otherwise; max 100)' },
+        includeData: { type: 'boolean', description: 'Inline base64 asset bytes (default false)' },
+        maxBytes: { type: 'number', description: 'Per-asset byte cap when includeData is true' },
       },
       required: ['tabId'],
     },
@@ -1233,6 +1272,14 @@ export function buildRequest(name, args, ctx) {
         responseKind: 'json',
         body: { ...without(args), userId },
       };
+    case 'scroll_element':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/scroll/element`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { ...without(args), userId },
+      };
     case 'upload':
       return {
         method: 'POST',
@@ -1365,11 +1412,20 @@ export function buildRequest(name, args, ctx) {
     }
     case 'images': {
       const params = new URLSearchParams({ userId });
+      if (args.kind) params.set('kind', String(args.kind));
       if (args.limit != null && args.limit !== '') params.set('limit', String(args.limit));
       if (args.includeData === true || args.includeData === 'true') params.set('includeData', 'true');
       if (args.maxBytes != null && args.maxBytes !== '') params.set('maxBytes', String(args.maxBytes));
       return { method: 'GET', path: `/tabs/${args.tabId}/images?${params}`, auth: 'accessKey', responseKind: 'json' };
     }
+    case 'resolve_blobs':
+      return {
+        method: 'POST',
+        path: `/tabs/${args.tabId}/resolve-blobs`,
+        auth: 'accessKey',
+        responseKind: 'json',
+        body: { userId, ...(Array.isArray(args.blobUrls) ? { blobUrls: args.blobUrls } : {}) },
+      };
     case 'list_tabs':
       return {
         method: 'GET',

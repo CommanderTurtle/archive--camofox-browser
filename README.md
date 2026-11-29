@@ -98,13 +98,13 @@ The Docker image includes yt-dlp. For local dev, install it for the `/youtube/tr
 openclaw plugins install @askjo/camofox-browser
 ```
 
-**Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **55 tools**:
+**Full HTTP ↔ agent-tool parity.** Every browser action Camofox exposes over HTTP is also a first-class MCP / OpenClaw tool, defined once in a single shared contract (`mcp/lib/tool-contracts.mjs`) so the two front doors can never drift. A build-time parity gate (`tests/unit/mcpHttpParity.test.js`) fails if a new browser action is added to the HTTP API without a matching tool. There are **57 tools**:
 
 **Tabs & navigation:** `create_tab` | `list_tabs` | `close_tab` | `close_session` | `activate` | `navigate` | `go_back` | `go_forward` | `refresh` | `wait_for`
 
-**Reading the page:** `snapshot` | `ax` | `actionables` | `table_rows` | `get_links` | `images` | `extract_structured` | `screenshot`
+**Reading the page:** `snapshot` | `ax` | `actionables` | `table_rows` | `get_links` | `images` | `resolve_blobs` | `extract_structured` | `screenshot`
 
-**Interacting:** `click` | `type_text` | `press_key` | `select` | `hover` | `scroll` | `mouse_wheel` | `drag` | `upload` | `viewport`
+**Interacting:** `click` | `type_text` | `press_key` | `select` | `hover` | `scroll` | `scroll_element` | `mouse_wheel` | `drag` | `upload` | `viewport`
 
 **Scripting & state:** `evaluate_js` | `init_script` | `import_cookies` | `export_storage_state` | `import_local_storage`
 
@@ -675,10 +675,12 @@ curl -X POST http://localhost:9377/tabs/TAB_ID/navigate \
 | `POST` | `/tabs/:id/upload` | Attach files from `CAMOFOX_UPLOADS_DIR` to an upload control (`path`, optional `ref`/`selector`, `timeout`) |
 | `POST` | `/tabs/:id/press` | Press a keyboard key |
 | `POST` | `/tabs/:id/scroll` | Scroll page (up/down/left/right) |
+| `POST` | `/tabs/:id/scroll/element` | Scroll one element into view (`ref` or `selector`, optional `frameSelector`, `block` = start/center/end/nearest, `timeout`); returns the target's tag/id/role/name, `inViewport` and rect |
 | `POST` | `/tabs/:id/navigate` | Navigate to URL or search macro |
 | `POST` | `/tabs/:id/wait` | Wait for selector or timeout |
 | `GET` | `/tabs/:id/links` | Extract all links on page |
-| `GET` | `/tabs/:id/images` | List `<img>` elements. Query params: `includeData=true` (return inline data URLs), `maxBytes=N`, `limit=N` |
+| `GET` | `/tabs/:id/images` | List page assets. Query params: `kind` = image/media/font/stylesheet/script/xhr/fetch/other (default image; non-DOM kinds come from resource timing), `includeData=true` (inline data URLs), `maxBytes=N`, `limit=N` (default 8 for image/media, 25 otherwise, max 100) |
+| `POST` | `/tabs/:id/resolve-blobs` | Inline `blob:` URLs as base64 data URLs (`blobUrls` optional; the page is scanned when omitted). Returns `resolved[]` and `rejected[]` with reasons (`blob_too_large`, `aggregate_limit_exceeded`, `too_many_blobs`, fetch status) |
 | `GET` | `/tabs/:id/downloads` | List captured downloads. Query params: `includeData=true` (base64 file data), `consume=true` (clear after read), `maxBytes=N` |
 | `GET` | `/tabs/:id/screenshot` | Take screenshot. Query params: `fullPage=true` (capture the full scrollable page) |
 | `POST` | `/tabs/:id/back` | Go back |

@@ -88,8 +88,8 @@ afterEach(() => {
 
 // --- Schema sanity ----------------------------------------------------------
 describe('TOOL_DEFS', () => {
-  test('exposes exactly 55 tools', () => {
-    expect(TOOL_DEFS).toHaveLength(55);
+  test('exposes exactly 57 tools', () => {
+    expect(TOOL_DEFS).toHaveLength(57);
   });
 
   test('hover, status, stats and session teardown reach their routes', () => {
@@ -324,6 +324,33 @@ describe('buildRequest', () => {
 
   test('import_cookies is NOT synchronous (must use buildCookieRequest)', () => {
     expect(() => buildRequest('import_cookies', {}, CTX)).toThrow(/buildCookieRequest/);
+  });
+
+  test('scroll_element posts the element target through unchanged', () => {
+    const spec = buildRequest('scroll_element', { tabId: 'T7', selector: '#late', frameSelector: 'iframe.viewer', block: 'end' }, CTX);
+    expect(spec.method).toBe('POST');
+    expect(spec.path).toBe('/tabs/T7/scroll/element');
+    expect(spec.body).toEqual({
+      userId: 'u1',
+      selector: '#late',
+      frameSelector: 'iframe.viewer',
+      block: 'end',
+    });
+  });
+
+  test('resolve_blobs omits blobUrls so the page is scanned', () => {
+    expect(buildRequest('resolve_blobs', { tabId: 'T7' }, CTX).body).toEqual({ userId: 'u1' });
+    const withUrls = buildRequest('resolve_blobs', { tabId: 'T7', blobUrls: ['blob:https://x/1'] }, CTX);
+    expect(withUrls.path).toBe('/tabs/T7/resolve-blobs');
+    expect(withUrls.body).toEqual({ userId: 'u1', blobUrls: ['blob:https://x/1'] });
+  });
+
+  test('images forwards kind to the query string', () => {
+    const spec = buildRequest('images', { tabId: 'T7', kind: 'script', limit: 40 }, CTX);
+    expect(spec.path).toContain('/tabs/T7/images?');
+    expect(new URL(spec.path, BASE).searchParams.get('kind')).toBe('script');
+    expect(new URL(spec.path, BASE).searchParams.get('limit')).toBe('40');
+    expect(new URL(spec.path, BASE).searchParams.get('userId')).toBe('u1');
   });
 
   test('unknown tool throws', () => {

@@ -35,7 +35,9 @@ import {
 import { attachConsoleCapture, readConsole, readPageErrors, clearConsole } from './lib/console-capture.js';
 import { createNetworkCaptureService, parseNetworkOptions, NetworkError } from './lib/network-capture.js';
 import { createProfileService, configuredServerProxy, ProfileError } from './lib/geo-profiles.js';
-import { extractPageImages } from './lib/images.js';
+import { RESOURCE_KINDS, extractPageResources } from './lib/images.js';
+import { SCROLL_BLOCKS, describeTarget, resolveFrameContext, scrollTargetIntoView } from './lib/element-target.js';
+import { DEFAULT_MAX_BLOB_ITEMS, MAX_SCAN_RESULTS, collectBlobUrls, resolvePageBlobUrls, shapeResolveBlobsResult } from './lib/blob-resolver.js';
 import { extractDeterministic, validateSchema as validateExtractSchema } from './lib/extract.js';
 import {
   ensureTracesDir, resolveTracePath, tracePathFor, makeTraceFilename,
@@ -6042,6 +6044,152 @@ app.post('/tabs/:tabId/scroll', async (req, res) => {
   }
 });
 
+// Scroll a specific element into view
+/**
+ * @openapi
+ * /tabs/{tabId}/scroll/element:
+ *   post:
+ *     tags: [Interaction]
+ *     summary: Scroll one element into view
+ *     description: >
+ *       Scrolls a single element into the viewport and reports what was scrolled:
+ *       tag, id, role, name, whether it landed on screen, and its bounding rect.
+ *       Use block to choose the alignment (Playwright's scrollIntoViewIfNeeded
+ *       alone always centres). A ref already carries its frame, so frameSelector
+ *       only applies to selector targets. Reading the page afterwards needs a
+ *       separate /snapshot.
+ *     parameters:
+ *       - name: tabId
+ *         in: path
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId]
+ *             properties:
+ *               userId:
+ *                 type: string
+ *               ref:
+ *                 type: string
+ *                 description: Element ref from the latest snapshot; carries its own frame.
+ *               selector:
+ *                 type: string
+ *                 description: CSS selector (XSS-protected; use ref for shadow DOM or late-mounted elements).
+ *               frameSelector:
+ *                 type: string
+ *                 description: Frame name, frame URL fragment, or CSS path to a frame.
+ *               block:
+ *                 type: string
+ *                 enum: [start, center, end, nearest]
+ *                 default: center
+ *               timeout:
+ *                 type: integer
+ *                 description: Action timeout in ms (1000-30000, default 5000).
+ *     responses:
+ *       200:
+ *         description: Element scrolled into view.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 ok:
+ *                   type: boolean
+ *                 url:
+ *                   type: string
+ *                 frame:
+ *                   type: string
+ *                   description: The frameSelector that was resolved, or null for the page.
+ *                 target:
+ *                   type: object
+ *                   properties:
+ *                     tag:
+ *                       type: string
+ *                     id:
+ *                       type: string
+ *                     role:
+ *                       type: string
+ *                     name:
+ *                       type: string
+ *                     inViewport:
+ *                       type: boolean
+ *       400:
+ *         description: Missing ref/selector or unknown block.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: Tab not found.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       422:
+ *         description: Ref is stale or the element never became scrollable.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+app.post('/tabs/:tabId/scroll/element', async (req, res) => {
+  const tabId = req.params.tabId;
+  try {
+    const { userId, ref, selector, frameSelector, block = 'center', timeout = 5000 } = req.body || {};
+    if (!userId) return res.status(400).json({ error: 'userId required' });
+    if (!ref && !selector) return res.status(400).json({ error: 'ref or selector required' });
+    if (!SCROLL_BLOCKS.has(block)) {
+      return res.status(400).json({ error: `block must be one of: ${Array.from(SCROLL_BLOCKS).sort().join(', ')}` });
+    }
+    const timeoutRaw = Number(timeout);
+    const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw > 0
+      ? Math.min(Math.max(Math.floor(timeoutRaw), 1000), 30000)
+      : 5000;
+    const selectorErr = selectorValidationError(selector);
+    if (selectorErr) throw invalidSelectorError(selectorErr);
+
+    const session = sessions.get(normalizeUserId(userId));
+    const found = session && findTab(session, tabId);
+    if (!found) return tabNotFoundResponse(res, tabId || req.body?.tabId);
+    session.lastAccess = Date.now();
+
+    const { tabState } = found;
+    tabState.toolCalls++; tabState.consecutiveTimeouts = 0; tabState.consecutiveFailures = 0;
+
+    const result = await withUserLimit(userId, () => withTabLock(tabId, async () => {
+      let locator;
+      let frame = null;
+      if (ref) {
+        locator = refToLocator(tabState.page, ref, tabState.refs);
+        if (!locator) {
+          tabState.refs = await buildRefs(tabState.page);
+          locator = refToLocator(tabState.page, ref, tabState.refs);
+        }
+        if (!locator) {
+          throw new StaleRefsError(ref, tabState.refs.size > 0 ? `e${tabState.refs.size}` : 'none', tabState.refs.size);
+        }
+      } else {
+        const context = resolveFrameContext(tabState.page, frameSelector);
+        frame = context.selector;
+        locator = context.context.locator(selector).first();
+      }
+      await scrollTargetIntoView(locator, { block, timeout: timeoutMs });
+      return { ok: true, tabId, url: tabState.page.url(), frame, target: await describeTarget(locator) };
+    }));
+
+    pluginEvents.emit('tab:scroll', { userId, tabId, direction: 'element', amount: 0 });
+    res.json(result);
+  } catch (err) {
+    log('error', 'scroll element failed', { reqId: req.reqId, tabId, error: err.message });
+    handleRouteError(err, req, res);
+  }
+});
+
 /**
  * @openapi
  * /tabs/{tabId}/activate:
@@ -6866,6 +7014,143 @@ app.post('/tabs/:tabId/fetch-current-resource', async (req, res) => {
   }
 });
 
+// Resolve blob: URLs into inline data
+/**
+ * @openapi
+ * /tabs/{tabId}/resolve-blobs:
+ *   post:
+ *     tags: [Content]
+ *     summary: "Inline blob: URLs from the page"
+ *     description: >
+ *       A blob: URL only exists inside its own document, so it has to be fetched
+ *       from inside the page; from Node it is a 404. Pass blobUrls from a snapshot
+ *       or actionables list, or omit them and the page's own blob: URLs
+ *       (anchors, media, inline background images, resource timing) are scanned.
+ *       Each blob comes back resolved with a data: URL, or rejected with a reason:
+ *       fetch status, empty_blob, blob_too_large, aggregate_limit_exceeded,
+ *       too_many_blobs. Blob URLs expire, so resolve them right after the read
+ *       that found them.
+ *     parameters:
+ *       - name: tabId
+ *         in: path
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userId]
+ *             properties:
+ *               userId:
+ *                 type: string
+ *               blobUrls:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                 description: "blob: URLs to inline; the page is scanned when omitted or empty."
+ *     responses:
+ *       200:
+ *         description: Blobs resolved and rejected.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 url:
+ *                   type: string
+ *                 requested:
+ *                   type: integer
+ *                 scanned:
+ *                   type: integer
+ *                 resolved:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       url:
+ *                         type: string
+ *                       name:
+ *                         type: string
+ *                       mimeType:
+ *                         type: string
+ *                       bytes:
+ *                         type: integer
+ *                       dataUrl:
+ *                         type: string
+ *                 rejected:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       url:
+ *                         type: string
+ *                       name:
+ *                         type: string
+ *                       mimeType:
+ *                         type: string
+ *                       bytes:
+ *                         type: integer
+ *                       reason:
+ *                         type: string
+ *       400:
+ *         description: Missing userId.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: Tab not found.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+app.post('/tabs/:tabId/resolve-blobs', async (req, res) => {
+  const tabId = req.params.tabId;
+  try {
+    const { userId, blobUrls } = req.body || {};
+    if (!userId) return res.status(400).json({ error: 'userId required' });
+    const requested = Array.isArray(blobUrls)
+      ? Array.from(new Set(blobUrls.map((url) => String(url || '').trim()).filter((url) => url.startsWith('blob:')))).slice(0, MAX_SCAN_RESULTS)
+      : [];
+
+    const session = sessions.get(normalizeUserId(userId));
+    const found = session && findTab(session, tabId);
+    if (!found) return tabNotFoundResponse(res, tabId || req.body?.tabId);
+    session.lastAccess = Date.now();
+
+    const { tabState } = found;
+    tabState.toolCalls++; tabState.consecutiveTimeouts = 0; tabState.consecutiveFailures = 0;
+
+    const result = await withUserLimit(userId, () => withTabLock(tabId, async () => {
+      const targets = requested.length > 0 ? requested : await collectBlobUrls(tabState.page);
+      if (targets.length === 0) {
+        return { url: tabState.page.url(), requested: requested.length, scanned: 0, resolved: [], rejected: [] };
+      }
+      // Fetch at most the item cap; whatever the cap pushed out is reported as
+      // rejected rather than silently dropped.
+      const capped = targets.slice(0, DEFAULT_MAX_BLOB_ITEMS);
+      const overCap = targets.slice(DEFAULT_MAX_BLOB_ITEMS).map((url) => ({ url, reason: 'too_many_blobs' }));
+      const { resolved, rejected } = shapeResolveBlobsResult(await resolvePageBlobUrls(tabState.page, { blobUrls: capped }));
+      return {
+        url: tabState.page.url(),
+        requested: requested.length,
+        scanned: targets.length,
+        resolved,
+        rejected: [...rejected, ...overCap],
+      };
+    }));
+
+    res.json({ tabId, ...result });
+  } catch (err) {
+    log('error', 'resolve blobs failed', { reqId: req.reqId, tabId, error: err.message });
+    handleRouteError(err, req, res);
+  }
+});
+
 // Get captured downloads
 /**
  * @openapi
@@ -7003,7 +7288,13 @@ app.get('/tabs/:tabId/downloads/:downloadId/content', async (req, res) => {
  * /tabs/{tabId}/images:
  *   get:
  *     tags: [Content]
- *     summary: Extract page images
+ *     summary: Extract page images and other assets
+ *     description: >
+ *       Reads asset URLs out of the page. kind=image (default) scans <img>
+ *       elements; kind=media scans <video>/<audio>/<source>; font, stylesheet,
+ *       script, xhr, fetch and other come from the resource timing buffer. The
+ *       array key stays `images` for every kind, and each entry carries its kind
+ *       and whether it came from the DOM or from timing.
  *     parameters:
  *       - name: tabId
  *         in: path
@@ -7015,14 +7306,40 @@ app.get('/tabs/:tabId/downloads/:downloadId/content', async (req, res) => {
  *         required: true
  *         schema:
  *           type: string
+ *       - name: kind
+ *         in: query
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [image, media, font, stylesheet, script, xhr, fetch, other]
+ *           default: image
+ *       - name: includeData
+ *         in: query
+ *         required: false
+ *         schema:
+ *           type: boolean
+ *       - name: maxBytes
+ *         in: query
+ *         required: false
+ *         schema:
+ *           type: integer
+ *       - name: limit
+ *         in: query
+ *         required: false
+ *         schema:
+ *           type: integer
  *     responses:
  *       200:
- *         description: Images extracted.
+ *         description: Assets extracted.
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
+ *                 kind:
+ *                   type: string
+ *                 count:
+ *                   type: integer
  *                 images:
  *                   type: array
  *                   items:
@@ -7030,12 +7347,28 @@ app.get('/tabs/:tabId/downloads/:downloadId/content', async (req, res) => {
  *                     properties:
  *                       src:
  *                         type: string
+ *                       kind:
+ *                         type: string
+ *                       origin:
+ *                         type: string
  *                       alt:
  *                         type: string
  *                       width:
  *                         type: integer
  *                       height:
  *                         type: integer
+ *                       mimeType:
+ *                         type: string
+ *                       bytes:
+ *                         type: integer
+ *                       dataUrl:
+ *                         type: string
+ *       400:
+ *         description: Unknown kind.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  *       404:
  *         description: Tab not found.
  *         content:
@@ -7046,11 +7379,19 @@ app.get('/tabs/:tabId/downloads/:downloadId/content', async (req, res) => {
 app.get('/tabs/:tabId/images', async (req, res) => {
   try {
     const userId = req.query.userId;
+    const kind = String(req.query.kind || 'image').trim().toLowerCase();
+    if (!RESOURCE_KINDS.has(kind)) {
+      return res.status(400).json({ error: `kind must be one of: ${Array.from(RESOURCE_KINDS).sort().join(', ')}` });
+    }
     const includeData = req.query.includeData === 'true';
     const maxBytesRaw = Number(req.query.maxBytes);
     const limitRaw = Number(req.query.limit);
     const maxBytes = Number.isFinite(maxBytesRaw) && maxBytesRaw > 0 ? maxBytesRaw : MAX_DOWNLOAD_INLINE_BYTES;
-    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(Math.floor(limitRaw), 20) : 8;
+    // Scripts, stylesheets and XHR calls outnumber images on most pages, so the
+    // non-image kinds get a wider window by default.
+    const defaultLimit = kind === 'image' || kind === 'media' ? 8 : 25;
+    const limitRawValue = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.floor(limitRaw) : defaultLimit;
+    const limit = Math.min(limitRawValue, 100);
     const session = sessions.get(normalizeUserId(userId));
     const found = session && findTab(session, req.params.tabId);
     if (!found) return tabNotFoundResponse(res, req.params.tabId || req.body?.tabId);
@@ -7059,9 +7400,9 @@ app.get('/tabs/:tabId/images', async (req, res) => {
     const { tabState } = found;
     tabState.toolCalls++;
 
-    const images = await extractPageImages(tabState.page, { includeData, maxBytes, limit });
+    const images = await extractPageResources(tabState.page, { kind, includeData, maxBytes, limit });
 
-    res.json({ tabId: req.params.tabId, images });
+    res.json({ tabId: req.params.tabId, kind, count: images.length, images });
   } catch (err) {
     failuresTotal.labels(classifyError(err), 'images').inc();
     log('error', 'images failed', { reqId: req.reqId, error: err.message });
